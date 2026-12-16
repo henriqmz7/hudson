@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hudson · Bipagem</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="desempenho.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body>
+
+<!-- LOGIN -->
+<section id="tela-login" class="login" hidden>
+  <div class="login-card">
+    <div class="marca grande"><span class="logo">H</span> Hudson</div>
+    <div class="login-modos" role="group" aria-label="Forma de login">
+      <button id="modo-codigo" type="button" aria-controls="form-hudson" aria-pressed="true">Login com código</button>
+      <button id="modo-email" type="button" aria-controls="form-login" aria-pressed="false">Login com e-mail</button>
+    </div>
+    <form id="form-login" hidden>
+      <label>E-mail<input type="email" id="login-email" required autocomplete="username"></label>
+      <label>Senha<input type="password" id="login-senha" required autocomplete="current-password"></label>
+      <button type="submit">Entrar</button>
+    </form>
+    <form id="form-hudson">
+      <label>Código<input inputmode="numeric" id="hudson-codigo" maxlength="11" type="password" autocomplete="off" required></label>
+      <button type="submit">Entrar</button>
+    </form>
+    <p role="alert" id="login-erro" class="erro"></p>
+  </div>
+  <a href="/extensao-hudson.zip?v=3.7.2" download class="login-extensao">Baixar extensão Hudson → iMile</a>
+</section>
+
+<!-- APP -->
+<div id="tela-app" class="app" hidden>
+  <header class="topo">
+    <div class="marca"><span class="logo">H</span> Hudson</div>
+    <input id="busca-topo" class="busca" placeholder="Buscar código de rastreio…">
+    <div class="topo-dir">
+      <span id="status-ao-vivo" class="ao-vivo">● ao vivo</span>
+      <span id="usuario-email"></span>
+      <button id="btn-sair" class="link">Sair</button>
+    </div>
+  </header>
+
+  <nav class="lateral">
+    <button data-aba="painel" class="ativo">▦<span>Painel</span></button>
+    <button data-aba="bipar">⌁<span>Bipar</span></button>
+    <button data-aba="conferir">✓<span>Conferir</span></button>
+    <button data-aba="historico">☰<span>Histórico</span></button>
+    <button hidden data-admin data-aba="entregadores">⛟<span>Entregad.</span></button>
+    <button hidden data-admin data-aba="desempenho">▥<span>Desempenho</span></button>
+  </nav>
+
+  <main>
+    <!-- PAINEL -->
+    <section id="aba-painel" class="aba grade">
+      <div class="card largo">
+        <h2>Recebimentos <small>por lote / dia</small></h2>
+        <table class="tabela"><thead><tr><th>Lote</th><th>Primeira leitura</th><th>Total</th><th>Status</th></tr></thead>
+        <tbody id="tb-recebimento"></tbody></table>
+      </div>
+
+      <div class="card">
+        <h2>Divergências</h2>
+        <a class="numero" data-filtro="divergentes" id="n-divergentes">0</a>
+        <p class="rotulo">Encomendas divergentes</p>
+        <ul class="barras">
+          <li data-filtro="paradas"><span>Sem movimentação há +48h</span><b id="n-paradas">0</b><i id="b-paradas"></i></li>
+          <li data-filtro="problema"><span>Marcadas com problema</span><b id="n-problema">0</b><i id="b-problema"></i></li>
+          <li data-filtro="repetidas"><span>Bipadas repetidas</span><b id="n-repetidas">0</b><i id="b-repetidas"></i></li>
+        </ul>
+      </div>
+
+      <div class="card destaque">
+        <h2>Pendências</h2>
+        <ul class="pend">
+          <li data-filtro="problema"><span>Pacotes problemáticos</span><b id="p-problema">0</b></li>
+          <li data-filtro="paradas"><span>Paradas no estoque</span><b id="p-paradas">0</b></li>
+          <li data-filtro="devolucao"><span>Devoluções</span><b id="p-devolucao">0</b></li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Inventário</h2>
+        <a class="numero" data-filtro="estoque-total" id="n-inventario">0</a>
+        <p class="rotulo">Encomendas na base</p>
+        <ul class="lista">
+          <li data-filtro="recebimento"><span class="pt a"></span>Em estoque<b id="n-estoque">0</b></li>
+          <li data-filtro="devolucao"><span class="pt b"></span>Devolução pendente<b id="n-devol">0</b></li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Hoje</h2>
+        <ul class="lista">
+          <li><span class="pt a"></span>Bipagens hoje<b id="h-bip">0</b></li>
+          <li><span class="pt b"></span>Vindas da iMile<b id="h-imile">0</b></li>
+          <li><span class="pt c"></span>Bipadas aqui<b id="h-manual">0</b></li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Em rota</h2>
+        <div class="rota-topo"><span>Baixa de entrega</span><a class="numero" data-filtro="rota-total" id="n-rota">0</a></div>
+        <div class="progresso"><i id="prog-entregue"></i></div>
+        <div class="rota-nums">
+          <div data-filtro="entrega"><b id="n-entregue">0</b><span>Entregues <em id="pct-entregue"></em></span></div>
+          <div data-filtro="expedicao"><b id="n-expedicao">0</b><span>Com entregador</span></div>
+          <div data-filtro="problema"><b id="n-prob2">0</b><span>Problemáticos</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BIPAR -->
+    <section id="aba-bipar" class="aba" hidden>
+      <div class="card bipar">
+        <h2>Bipar <small id="ext-status"></small></h2>
+        <div class="linha">
+          <label>Etapa
+            <select id="bip-tipo">
+              <option value="saca">1. Saca (descarregamento)</option>
+              <option value="recebimento" selected>2. Encomenda (recebimento)</option>
+              <option value="expedicao">3. Saída p/ entregador</option>
+              <option value="entrega">Entregue</option>
+              <option value="devolucao">Devolução</option>
+              <option value="problema">Problema</option>
+            </select>
+          </label>
+          <label>Carga / ID do veículo<input id="bip-lote" placeholder="ex.: 2-PI2B202612100010"></label>
+          <label id="lbl-cidade-entregador" hidden>Cidade<select id="bip-cidade-entregador"><option value="">Escolha a cidade</option></select></label>
+          <label id="lbl-entregador" hidden>Entregador<select id="bip-entregador"><option value="">escolha o entregador</option></select></label>
+        </div>
+        <p id="bip-passo" class="passo" hidden></p>
+        <form id="form-bip"><input id="bip-codigo" class="campo-bip" placeholder="Bipe o código e aperte Enter" autocomplete="off" autofocus></form>
+        <p id="bip-fila" class="rotulo" aria-live="polite">Fila vazia</p>
+        <p id="bip-msg" class="msg"></p>
+        <p class="rotulo" id="bip-resumo"></p>
+        <table class="tabela"><thead><tr><th>Hora</th><th>Código</th><th>Etapa</th><th>iMile</th></tr></thead>
+        <tbody id="bip-lista"></tbody></table>
+      </div>
+    </section>
+
+    <!-- CONFERIR -->
+    <section id="aba-conferir" class="aba" hidden>
+      <div class="card">
+        <h2>Conferir carga com a lista de não recebidos da iMile</h2>
+        <div class="linha">
+          <label>Carga / ID do veículo<input id="conf-lote" list="lista-lotes" placeholder="escolha a carga"></label>
+          <datalist id="lista-lotes"></datalist>
+        </div>
+        <label class="rotulo">Cole aqui os códigos que a iMile diz que <b>não foram recebidos</b> (um por linha ou separados por espaço)</label>
+        <textarea id="conf-lista" rows="6"></textarea>
+        <div class="linha" style="margin-top:.6rem">
+          <button id="btn-conferir" class="primario">Conferir</button>
+          <button id="btn-rel-carga" class="secundario">Baixar relatório da carga (CSV)</button>
+        </div>
+        <div id="conf-res" hidden>
+          <h3 class="ruim-t">Bipamos, mas a iMile diz que não chegou <span id="conf-n1" class="chip"></span></h3>
+          <p class="rotulo">Estes têm hora exata de bipagem no Hudson. Use como prova.</p>
+          <table class="tabela"><thead><tr><th>Código</th><th>Bipado em</th><th>Por</th><th>Retorno da iMile</th></tr></thead><tbody id="conf-t1"></tbody></table>
+          <h3>Não bipamos: não chegou mesmo <span id="conf-n2" class="chip"></span></h3>
+          <p class="rotulo">Estes podem ser anexados na iMile como não recebidos.</p>
+          <textarea id="conf-t2" rows="5" readonly></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ENTREGADORES -->
+    <section id="aba-entregadores" class="aba" hidden>
+      <div class="card">
+        <div class="hist-topo">
+          <h2>Entregadores e cidade</h2>
+          <button id="ent-novo">+ Novo</button>
+        </div>
+        <p class="rotulo">Na saída para o entregador, o Hudson vê na iMile a cidade da encomenda e só manda se for a cidade do entregador
+        (<b>Imperatriz</b>, <b>Estreito</b> ou <b>Balsas</b>). Se ele atende mais de uma cidade, separe por vírgula.</p>
+        <datalist id="lista-bases"><option value="Imperatriz"><option value="Estreito"><option value="Balsas"></datalist>
+        <table class="tabela"><thead><tr><th>Código iMile</th><th>Nome</th><th>Cidade</th><th>Ativo</th><th></th></tr></thead>
+        <tbody id="tb-ent"></tbody></table>
+        <p id="ent-msg" class="msg"></p>
+        <div id="ent-cadastro" class="card" hidden>
+          <h3>Enviar cadastro para a iMile</h3>
+          <p class="rotulo">Preencha os dados e fotos. A extensão abrirá o formulário da iMile; a confirmação final será feita pelo dono.</p>
+          <input id="cad-cod" placeholder="Código iMile (opcional)"><input id="cad-nome" placeholder="Nome completo">
+          <input id="cad-fone" placeholder="Número de celular"><input id="cad-forn" placeholder="Fornecedor de pertinência">
+          <label>CNH frente <input id="cad-frente" type="file" accept="image/*"></label>
+          <label>CNH verso <input id="cad-verso" type="file" accept="image/*"></label>
+          <button id="cad-enviar">Enviar para iMile</button> <button id="cad-cancelar" type="button">Cancelar</button>
+          <p id="cad-msg" class="msg"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- DESEMPENHO -->
+    <section id="aba-desempenho" class="aba" hidden>
+      <div class="card">
+        <div class="hist-topo">
+          <h2>Desempenho dos entregadores</h2>
+          <label class="rotulo">de <input type="date" id="des-de"></label>
+          <label class="rotulo">até <input type="date" id="des-ate"></label>
+          <button id="des-csv" class="secundario">Baixar CSV</button>
+        </div>
+        <p id="des-resumo" class="rotulo"></p>
+        <div class="des-legenda"><span><i class="seg ok"></i>Entregue</span><span><i class="seg ruim"></i>Problema / devolução</span><span><i class="seg pend"></i>Pendente</span></div>
+        <div id="des-grafico"></div>
+        <table class="tabela"><thead><tr><th>Entregador</th><th>Saídas</th><th>Entregues</th><th>Problema/devolução</th><th>Pendentes</th><th>% entregue</th></tr></thead>
+        <tbody id="des-tabela"></tbody></table>
+      </div>
+    </section>
+
+    <!-- HISTÓRICO -->
+    <section id="aba-historico" class="aba" hidden>
+      <div class="card">
+        <div class="hist-topo">
+          <h2>Encomendas</h2>
+          <input id="hist-busca" placeholder="Código…">
+          <select id="hist-filtro">
+            <option value="">Todas</option>
+            <option value="recebimento">Em estoque</option>
+            <option value="expedicao">Com entregador</option>
+            <option value="entrega">Entregues</option>
+            <option value="devolucao">Devolução</option>
+            <option value="problema">Problema</option>
+            <option value="paradas">Paradas +48h</option>
+            <option value="repetidas">Bipadas repetidas</option>
+            <option value="divergentes">Divergentes</option>
+            <option value="estoque-total">Inventário (estoque + devolução)</option>
+            <option value="rota-total">Em rota (todas)</option>
+          </select>
+          <button id="btn-csv">Exportar CSV</button>
+        </div>
+        <table class="tabela"><thead><tr><th>Código</th><th>Situação</th><th>Lote</th><th>Última bipagem</th><th>Por</th><th>Bipagens</th></tr></thead>
+        <tbody id="tb-hist"></tbody></table>
+        <p id="hist-info" class="rotulo"></p>
+      </div>
+      <div class="card" id="detalhe" hidden>
+        <h2>Linha do tempo <small id="det-codigo"></small></h2>
+        <ul id="det-lista" class="timeline"></ul>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="app.js?v=20261216-cidades3"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+[hidden]{display:none!important}
+body{width:290px;margin:0;font:14px system-ui;color:#0f172a}
+header{background:#0f766e;color:#fff;padding:10px 14px;font-weight:700;display:flex;align-items:center;gap:8px}
+header span{background:#fff;color:#0f766e;border-radius:6px;padding:0 6px}
+main{padding:12px 14px;display:grid;gap:10px}
+.info{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.ok{color:#0f766e;font-weight:600}.ruim{color:#dc2626;font-weight:600}
+.toggle{display:flex;align-items:center;gap:8px;font-size:13px}
+ol{margin:0;padding-left:18px;font-size:12px;color:#475569;display:grid;gap:3px}
+</style></head>
+<body>
+<header><span>H</span> Hudson → iMile</header>
+<main>
+  <label class="toggle"><input type="checkbox" id="ativo"> Lançar na iMile o que eu bipar no Hudson</label>
+  <div class="info"><span>Aba da iMile</span><b id="aba">—</b></div>
+  <div class="info"><span>Lançadas hoje</span><b id="hoje">0</b></div>
+  <div class="info"><span>Falharam hoje</span><b id="falhas">0</b></div>
+  <div class="info"><span>Última</span><span id="ultimo">—</span></div>
+  <ol>
+    <li>Fique logado na iMile (pode deixar a aba em segundo plano).</li>
+    <li>No Hudson, aba <b>Bipar</b>, escolha a etapa e bipe.</li>
+    <li>A extensão abre a tela certa da iMile e lança o código sozinha.</li>
+  </ol>
+  <p style="font-size:12px;color:#64748b">Telas aprendidas: <span id="telas">nenhuma</span><br><button id="esquecer" style="margin-top:6px">Esquecer telas</button></p>
+</main>
+<script src="popup.js"></script>
+</body></html>

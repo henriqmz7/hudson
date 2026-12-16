@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hudson · Consulta de CEP</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<main class="login">
+ <section class="login-card">
+  <h2>Consultar CEP na iMile</h2>
+  <p>Somente leitura. Não registra bipagem nem saída.</p>
+  <p id="versao"></p>
+  <label>AWB<input id="awb" maxlength="40" autocomplete="off"></label>
+  <button type="button" id="consultar">Consultar CEP</button>
+  <p id="resultado" role="status"></p>
+ </section>
+</main>
+<script>
+const btn=document.querySelector('#consultar'), campo=document.querySelector('#awb'), resultado=document.querySelector('#resultado');
+const ext=document.documentElement.dataset;
+window.addEventListener('load',()=>setTimeout(()=>{
+ document.querySelector('#versao').textContent=ext.hudsonVersao?'Extensão '+ext.hudsonVersao:'Extensão não detectada';
+},700));
+btn.onclick=()=>{
+ const codigo=campo.value.trim().toUpperCase();
+ if(!/^[A-Z0-9-]{6,40}$/.test(codigo)){resultado.textContent='Confira o AWB.';return}
+ if(ext.hudsonCep!=='1'){resultado.textContent='Instale a extensão e recarregue a página.';return}
+ campo.disabled=btn.disabled=true;
+ resultado.textContent='Consultando o rastreamento…';
+ const id=crypto.randomUUID();
+ const fim=texto=>{
+  clearTimeout(timer);window.removeEventListener('hudson-cep-resp',ouvir);
+  resultado.textContent=texto;campo.disabled=btn.disabled=false;
+ };
+ function ouvir(e){
+  let r;try{r=JSON.parse(e.detail)}catch{return}
+  if(r.id!==id)return;
+  if(!r.ok)return fim(r.motivo||'Consulta indisponível');
+  const cep=String(r.cep||'').replace(/-/g,'');
+  fim((/^\d{8}$/.test(cep)?'CEP '+cep.slice(0,5)+'-'+cep.slice(5):'CEP não encontrado')+(r.cidade?' · '+r.cidade:''));
+ }
+ const timer=setTimeout(()=>fim('Sem retorno da extensão.'),165000);
+ window.addEventListener('hudson-cep-resp',ouvir);
+ window.dispatchEvent(new CustomEvent('hudson-cep',{detail:JSON.stringify({id,codigo})}));
+};
+</script>
+</body></html>
