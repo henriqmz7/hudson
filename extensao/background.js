@@ -65,7 +65,7 @@ async function lancar(codigo, etapa, entregador) {
   const {ativo=true,telasV4={}}=await get(['ativo','telasV4']);
   if(!ativo) return {ignorado:true};
   if(etapa==='expedicao' && !/^D\d+$/i.test(entregador?.codigo||'')) return {ok:false,motivo:'Cadastre o código D do entregador da iMile no Hudson.'};
-  const url=etapa==='expedicao'?URL_IMILE+'#/DSOperation/DSDelivery/assignDA':etapa==='recebimento'?URL_IMILE+'#/DSOperation/OperationManagement/arrivalScan':telasV4[etapa];
+  const url=({saca:URL_IMILE+'#/DSOperation/OperationManagement/dsOffloadingScan',recebimento:URL_IMILE+'#/DSOperation/OperationManagement/arrivalScan',expedicao:URL_IMILE+'#/DSOperation/DispatchManagement/assignDA'})[etapa];
   const destino=url?.startsWith(URL_IMILE)?url:URL_IMILE;
   const chave = ({saca:'abaSacaId',recebimento:'abaRecebimentoId',expedicao:'abaSaidaId'})[etapa] || 'abaBipagemId';
   const aba=await preparar(chave,destino);
@@ -120,7 +120,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 /* Laboratório isolado: nunca usa URLs, reservas ou contadores de produção. */
 const LAB = 'https://hudson-bipagem.vercel.app/imile-teste.html';
-const LAB_ROTAS = {saca:'#/DSOperation/OperationManagement/unloadScan',recebimento:'#/DSOperation/OperationManagement/arrivalScan',expedicao:'#/DSOperation/DSDelivery/assignDA',cep:'#/DSOperation/WaybillManagement/dsTrackQuery'};
+const LAB_ROTAS = {saca:'#/DSOperation/OperationManagement/dsOffloadingScan',recebimento:'#/DSOperation/OperationManagement/arrivalScan',expedicao:'#/DSOperation/DispatchManagement/assignDA',cep:'#/DSOperation/WaybillManagement/dsTrackQuery'};
 let filaLab=Promise.resolve();
 async function executarLab(msg){
   const etapa=msg.tipo==='buscarCep'?'cep':msg.etapa;

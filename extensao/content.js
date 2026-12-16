@@ -13,13 +13,15 @@
   // etapa do Hudson -> item do menu Operação da iMile
   const TELA = { saca: 'Descarregamento', recebimento: 'Recebimento', expedicao: 'Scan de saída', devolucao: 'Devolução', entrega: 'Entregue', problema: 'Problema' };
   // botão que algumas telas (ex.: Chegada) pedem antes de aceitar o bipe
-  const botaoIniciar = () => [...document.querySelectorAll('button, [role="button"], .el-button, .ant-btn')]
+  const botaoIniciar = () => [...document.querySelectorAll('button, [role="button"], .el-button, .ant-btn, div, span, p')]
     .find((b) => visivel(b) && !b.disabled && /^comecar leitura$|^iniciar leitura$|^start scan/.test(norm(b.innerText ?? b.textContent)));
-  async function esperarCampo(ms) {
+  async function esperarCampo(ms, etapa) {
     const fim=Date.now()+ms; let iniciou=false;
     while(Date.now()<fim){
-      const c = acharCampo(true);
-      if (c) return c;
+      const c = campoEtapa(etapa);
+      const inicio = botaoIniciar();
+      if (inicio && !iniciou) { iniciou=true; inicio.click(); await espera(600); continue; }
+      if (c && !inicio) return c;
       // campo travado: tenta "Começar Leitura"
       const b = botaoIniciar();
       const travado = [...document.querySelectorAll('input')].some((i) => visivel(i) && (i.disabled || i.readOnly) && DICA.test([i.placeholder, textoRotulo(i)].join(' ')));
@@ -89,34 +91,49 @@
     return campos.find((i) => DICA.test(texto(i))) || null;
   }
 
+  function campoEtapa(etapa) {
+    const re=({saca:/palete.*saca.*awb/,recebimento:/pedido.*saca/,expedicao:/etiqueta.*referencia/})[etapa];
+    const campos=[...document.querySelectorAll('input')].filter(i=>ehCampoTexto(i)&&visivel(i)&&!/^tracking/i.test(i.placeholder||''));
+    const candidatos=campos.filter(i=>{
+      if(i.closest('#scanNumber')) return true;
+      for(let el=i.parentElement,n=0;el&&n<5;el=el.parentElement,n++){
+        if(el.querySelectorAll('input:not([type=hidden])').length!==1)break;
+        if(re?.test(norm(el.innerText)))return true;
+      }
+      return false;
+    });
+    return candidatos.length===1?candidatos[0]:null;
+  }
   async function prepararSaida(entregador) {
     const codigo=String(entregador?.codigo||'').toUpperCase();
     if(!/^D\d+$/.test(codigo) || !location.hash.endsWith('/assignDA')) throw Error('Confira o código D do entregador e a tela de atribuição.');
     const aguardar=async fn=>{const fim=Date.now()+30000;while(Date.now()<fim){const v=fn();if(v)return v;await espera(200);}throw Error('Não foi possível confirmar o entregador ou o OFD automático.');};
     const contem=el=>el && (el.innerText||'').toUpperCase().split(/[^A-Z0-9]+/).includes(codigo);
-    const raiz=await aguardar(()=>document.querySelector('#daCode'));
+    const raiz=await aguardar(()=>document.querySelector('#daCode')||[...document.querySelectorAll('label,span,div')].filter(e=>visivel(e)&&/^motorista\s*\*?$/.test(norm(e.innerText))).map(e=>e.parentElement).find(e=>e.getBoundingClientRect().width>100&&e.getBoundingClientRect().height<150));
     if(!contem(raiz)){
       (raiz.querySelector('[role="combobox"], [aria-haspopup], input')||raiz).click();
       await espera(300);
-      const busca=[...document.querySelectorAll('[role="tooltip"] input, [role="listbox"] input')].find(visivel);
+      const buscas=[...document.querySelectorAll('[role="tooltip"] input, [role="listbox"] input, .el-select-dropdown input, .ant-select-dropdown input, [class*="dropdown"] input, [class*="popover"] input')].filter(i=>visivel(i)&&ehCampoTexto(i)); const busca=buscas.length===1?buscas[0]:null;
       if(busca){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(busca,codigo);busca.dispatchEvent(new Event('input',{bubbles:true}));}
-      const opcao=await aguardar(()=>{const itens=[...document.querySelectorAll('[role="menuitem"], [role="option"]')].filter(e=>visivel(e)&&contem(e));return itens.length===1?itens[0]:null;});
+      const opcao=await aguardar(()=>{const itens=[...document.querySelectorAll('[role="menuitem"], [role="option"], .el-select-dropdown__item, .ant-select-item-option, [class*="dropdown"] li, [class*="popover"] li')].filter(e=>visivel(e)&&contem(e));return itens.length===1?itens[0]:null;});
       opcao.click();
       await aguardar(()=>contem(raiz)&&!document.querySelector('[role="tooltip"] [role="menuitem"]'));
     }
     const chave=re=>{
       const rotulo=[...document.querySelectorAll('span,p,label,div')].find(e=>e.childElementCount===0&&re.test(norm(e.innerText)));
       for(let el=rotulo,i=0;el&&i<4;el=el.parentElement,i++){
-        const inputs=el.querySelectorAll('input[type="checkbox"], [role="switch"]');
+        const inputs=el.querySelectorAll('input[type="checkbox"], [role="switch"], .ant-switch, .el-switch');
         if(inputs.length===1)return inputs[0];
       }
     };
-    const ligado=el=>el?.checked===true||el?.getAttribute('aria-checked')==='true';
-    const ofd=await aguardar(()=>chave(/^(ofd automatico|auto ofd|automatic ofd|auto ofd scan)$/));
-    const forcar=chave(/^(forcar atribuicao|force assign|force assignment)$/);
+    const ligado=el=>el?.checked===true||el?.getAttribute('aria-checked')==='true'||el?.classList.contains('is-checked')||el?.classList.contains('ant-switch-checked');
+    const ofd=await aguardar(()=>chave(/^(ofd autom.*|auto ofd|automatic ofd|auto ofd scan)$/));
+    const forcar=chave(/^(forcar.*|force assign|force assignment)$/);
+    if(!forcar)throw Error('Não foi possível verificar Forçar atribuição.');
     if(ligado(forcar))throw Error('Desative Forçar atribuição antes de enviar.');
     if(!ligado(ofd)){ofd.click();await aguardar(()=>ligado(ofd));}
-    const campo=await aguardar(()=>document.querySelector('#scanNumber input'));
+    const inicio=botaoIniciar(); if(inicio){inicio.click();await espera(600);}
+    const campo=await aguardar(()=>campoEtapa('expedicao'));
     if(!ehCampoTexto(campo)||campo.value||!contem(raiz)||!ligado(ofd))throw Error('A saída não está pronta para receber a encomenda.');
     return campo;
   }
@@ -271,9 +288,9 @@
       const nome = TELA[msg.etapa];
       const como = await abrirTela(nome, msg.jaNaTela);
       const rota=location.href;
-      let campo = msg.etapa==='expedicao' ? await prepararSaida(msg.entregador) : como === 'sem-menu' ? null : acharCampo(true) || await esperarCampo(45000);
+      let campo = msg.etapa==='expedicao' ? await prepararSaida(msg.entregador) : como === 'sem-menu' ? null : await esperarCampo(45000,msg.etapa);
       const livre=Date.now()+15000;
-      while(campo?.value && Date.now()<livre){await espera(250);campo=acharCampo(true);}
+      while(campo?.value && Date.now()<livre){await espera(250);campo=campoEtapa(msg.etapa);}
       if(campo?.value || location.href!==rota || /DriverManageCenter|dsTrackQuery/.test(rota))
         return responder({ok:false,motivo:'Campo ocupado ou tela alterada. Confira a iMile.'});
       if (!campo) {
