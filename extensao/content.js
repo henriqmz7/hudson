@@ -305,17 +305,22 @@
       let campo = msg.etapa==='expedicao' ? await prepararSaida(msg.entregador) : como === 'sem-menu' ? null : await esperarCampo(45000,msg.etapa);
       const linhasCodigo = codigo => [...document.querySelectorAll('tr, [role="row"]')].filter(e=>visivel(e) && (e.innerText||'').split(/[^A-Za-z0-9-]+/).includes(codigo));
       const sucessoLinha = e => /\b(sucesso|success)\b/i.test(e.innerText) && !/sem sucesso|unsuccess|falha|erro/i.test(e.innerText);
-      const livre=Date.now()+15000;
-      while(campo?.value && Date.now()<livre){
-        if(msg.etapa==='recebimento' && campo.value!==msg.codigo && linhasCodigo(campo.value).some(sucessoLinha)) break;
-        await espera(250);campo=campoEtapa(msg.etapa);
+      const modalAberto=()=>[...document.querySelectorAll('[role="dialog"], [aria-modal="true"], .MuiDialog-root')].some(visivel);
+      if(msg.etapa==='recebimento' && campo && location.hash.endsWith('/arrivalScan')){
+        if(modalAberto()) return responder({ok:false,motivo:'Feche a janela da iMile antes da próxima leitura.'});
+        if(campo.value && campo.value!==msg.codigo){
+          campo.focus();
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,'');
+          campo.dispatchEvent(new Event('input',{bubbles:true}));
+          campo.dispatchEvent(new Event('change',{bubbles:true}));
+          await espera(150);
+          campo=campoEtapa(msg.etapa);
+        }
+      } else {
+        const livre=Date.now()+15000;
+        while(campo?.value && Date.now()<livre){await espera(250);campo=campoEtapa(msg.etapa);}
       }
-      if(msg.etapa==='recebimento' && campo?.value && campo.value!==msg.codigo && location.href===rota && linhasCodigo(campo.value).some(sucessoLinha)){
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,'');
-        campo.dispatchEvent(new Event('input',{bubbles:true}));
-        await espera(100);
-        campo=campoEtapa(msg.etapa);
-      }
+      if(msg.etapa==='recebimento' && modalAberto()) return responder({ok:false,motivo:'Feche a janela da iMile antes da próxima leitura.'});
       if(campo?.value || location.href!==rota || /DriverManageCenter|dsTrackQuery/.test(rota))
         return responder({ok:false,motivo:'Campo ocupado ou tela alterada. Confira a iMile.'});
       if (!campo) {
