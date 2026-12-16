@@ -111,32 +111,31 @@
     if(!/^D\d+$/.test(codigo) || !location.hash.endsWith('/assignDA')) throw Error('Confira o código D do entregador e a tela de atribuição.');
     const aguardar=async fn=>{const fim=Date.now()+30000;while(Date.now()<fim){const v=fn();if(v)return v;await espera(200);}throw Error('Não foi possível confirmar o entregador ou o OFD automático.');};
     const contem=el=>el && (el.innerText||'').toUpperCase().split(/[^A-Z0-9]+/).includes(codigo);
-    const raiz=await aguardar(()=>document.querySelector('#daCode')||[...document.querySelectorAll('label,span,div')].filter(e=>visivel(e)&&/^motorista\s*\*?$/.test(norm(e.innerText))).map(e=>e.parentElement).find(e=>e.getBoundingClientRect().width>100&&e.getBoundingClientRect().height<150));
-    if(!contem(raiz)){
-      (raiz.querySelector('[role="combobox"], [aria-haspopup], input')||raiz).click();
-      await espera(300);
-      const buscas=[...document.querySelectorAll('[role="tooltip"] input, [role="listbox"] input, .el-select-dropdown input, .ant-select-dropdown input, [class*="dropdown"] input, [class*="popover"] input')].filter(i=>visivel(i)&&ehCampoTexto(i)); const busca=buscas.length===1?buscas[0]:null;
-      if(busca){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(busca,codigo);busca.dispatchEvent(new Event('input',{bubbles:true}));}
-      const opcao=await aguardar(()=>{const itens=[...document.querySelectorAll('[role="menuitem"], [role="option"], .el-select-dropdown__item, .ant-select-item-option, [class*="dropdown"] li, [class*="popover"] li')].filter(e=>visivel(e)&&contem(e));return itens.length===1?itens[0]:null;});
+    const unico=xs=>xs.length===1?xs[0]:null;
+    const raiz=()=>unico([...document.querySelectorAll('div[name="daCode"]')].filter(visivel));
+    const selecionado=()=>contem(raiz());
+    const campoMotorista=await aguardar(raiz);
+    if(!selecionado()){
+      campoMotorista.click();
+      const busca=await aguardar(()=>unico([...document.querySelectorAll('input.MuiInputBase-inputAdornedStart')].filter(i=>visivel(i)&&ehCampoTexto(i)&&i.placeholder==='Por favor, insira...'&&i.name!=='scanNumber')));
+      busca.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(busca,codigo);
+      busca.dispatchEvent(new Event('input',{bubbles:true}));
+      const opcao=await aguardar(()=>unico([...document.querySelectorAll('.ImileMenuItem-primary[aria-label]')].filter(e=>visivel(e)&&contem(e)&&e.getAttribute('aria-label').toUpperCase().split(/[^A-Z0-9]+/).includes(codigo))));
       opcao.click();
-      await aguardar(()=>contem(raiz)&&!document.querySelector('[role="tooltip"] [role="menuitem"]'));
+      await aguardar(selecionado);
     }
-    const chave=re=>{
-      const rotulo=[...document.querySelectorAll('span,p,label,div')].find(e=>e.childElementCount===0&&re.test(norm(e.innerText)));
-      for(let el=rotulo,i=0;el&&i<4;el=el.parentElement,i++){
-        const inputs=el.querySelectorAll('input[type="checkbox"], [role="switch"], .ant-switch, .el-switch');
-        if(inputs.length===1)return inputs[0];
-      }
+    const chave=rotulo=>{
+      const label=unico([...document.querySelectorAll('[aria-label]')].filter(e=>visivel(e)&&e.getAttribute('aria-label')===rotulo));
+      return label&&unico([...label.parentElement.querySelectorAll('input.MuiSwitch-input[type="checkbox"]')].filter(visivel));
     };
-    const ligado=el=>el?.checked===true||el?.getAttribute('aria-checked')==='true'||el?.classList.contains('is-checked')||el?.classList.contains('ant-switch-checked');
-    const ofd=await aguardar(()=>chave(/^(ofd autom.*|auto ofd|automatic ofd|auto ofd scan)$/));
-    const forcar=chave(/^(forcar.*|force assign|force assignment)$/);
-    if(!forcar)throw Error('Não foi possível verificar Forçar atribuição.');
-    if(ligado(forcar))throw Error('Desative Forçar atribuição antes de enviar.');
-    if(!ligado(ofd)){ofd.click();await aguardar(()=>ligado(ofd));}
+    const ofd=await aguardar(()=>chave('OFD automático'));
+    const forcar=await aguardar(()=>chave('Forçar atribuição'));
+    if(ofd===forcar||forcar.checked)throw Error('Desative Forçar atribuição antes de enviar.');
+    if(!ofd.checked){ofd.click();await aguardar(()=>chave('OFD automático')?.checked===true);}
     const inicio=botaoIniciar(); if(inicio){inicio.click();await espera(600);}
     const campo=await aguardar(()=>campoEtapa('expedicao'));
-    if(!ehCampoTexto(campo)||campo.value||!contem(raiz)||!ligado(ofd))throw Error('A saída não está pronta para receber a encomenda.');
+    if(!ehCampoTexto(campo)||campo.value||!selecionado()||chave('OFD automático')?.checked!==true||chave('Forçar atribuição')?.checked!==false)throw Error('A saída não está pronta para receber a encomenda.');
     return campo;
   }
 
@@ -153,7 +152,7 @@
   }
 
   // mensagens que a iMile mostra depois do bipe (sucesso, "não pertence a esta base", etc.)
-  const SEL_MSG = '.el-message, .el-notification, .ant-message-notice, .ant-notification-notice, .arco-message, [role="alert"], .el-form-item__error, .ant-form-item-explain-error, [class*="toast"], [class*="Toast"], [class*="message-content"]';
+  const SEL_MSG = 'div.SUCCESS, div.ERROR, div.FAIL, .el-message, .el-notification, .ant-message-notice, .ant-notification-notice, .arco-message, [role="alert"], .el-form-item__error, .ant-form-item-explain-error, [class*="toast"], [class*="Toast"], [class*="message-content"]';
   
 
   // ---------- consulta de CEP (tela Rastreamento da AWB) ----------
@@ -303,12 +302,13 @@
       }
       // Detectar um novo aviso mesmo quando o texto de sucesso se repete.
       const novas=new Set();
+      const anteriores=new Map([...document.querySelectorAll(SEL_MSG)].filter(visivel).map(e=>[e,e.innerText.trim()]));
       const observar=registros=>{
         for(const m of registros){
           for(const n of (m.type==='characterData'?[m.target]:m.addedNodes)){
             const el=n.nodeType===1?n:n.parentElement;
             const aviso=el?.closest(SEL_MSG)||el?.querySelector(SEL_MSG);
-            if(aviso && visivel(aviso) && aviso.innerText.trim()) novas.add(aviso.innerText.trim());
+            if(aviso && visivel(aviso) && aviso.innerText.trim() && (!anteriores.has(aviso)||anteriores.get(aviso)!==aviso.innerText.trim())) novas.add(aviso.innerText.trim());
           }
         }
       };
