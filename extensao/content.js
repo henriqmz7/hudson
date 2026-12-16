@@ -141,12 +141,15 @@
     return campo;
   }
 
-  function digitar(campo, codigo) {
+  async function digitar(campo, codigo) {
     campo.focus();
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     setter.call(campo, codigo);
     campo.dispatchEvent(new Event('input', { bubbles: true }));
     campo.dispatchEvent(new Event('change', { bubbles: true }));
+    await espera(150);
+    if (!campo.isConnected || campo.value !== codigo) throw Error('O campo mudou antes do Enter. Confira a iMile.');
+    campo.focus();
     for (const tipo of ['keydown', 'keypress', 'keyup']) {
       campo.dispatchEvent(new KeyboardEvent(tipo, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
     }
@@ -300,8 +303,19 @@
       const como = await abrirTela(nome, msg.jaNaTela);
       const rota=location.href;
       let campo = msg.etapa==='expedicao' ? await prepararSaida(msg.entregador) : como === 'sem-menu' ? null : await esperarCampo(45000,msg.etapa);
+      const linhasCodigo = codigo => [...document.querySelectorAll('tr, [role="row"]')].filter(e=>visivel(e) && (e.innerText||'').split(/[^A-Za-z0-9-]+/).includes(codigo));
+      const sucessoLinha = e => /\b(sucesso|success)\b/i.test(e.innerText) && !/sem sucesso|unsuccess|falha|erro/i.test(e.innerText);
       const livre=Date.now()+15000;
-      while(campo?.value && Date.now()<livre){await espera(250);campo=campoEtapa(msg.etapa);}
+      while(campo?.value && Date.now()<livre){
+        if(msg.etapa==='recebimento' && campo.value!==msg.codigo && linhasCodigo(campo.value).some(sucessoLinha)) break;
+        await espera(250);campo=campoEtapa(msg.etapa);
+      }
+      if(msg.etapa==='recebimento' && campo?.value && campo.value!==msg.codigo && location.href===rota && linhasCodigo(campo.value).some(sucessoLinha)){
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,'');
+        campo.dispatchEvent(new Event('input',{bubbles:true}));
+        await espera(100);
+        campo=campoEtapa(msg.etapa);
+      }
       if(campo?.value || location.href!==rota || /DriverManageCenter|dsTrackQuery/.test(rota))
         return responder({ok:false,motivo:'Campo ocupado ou tela alterada. Confira a iMile.'});
       if (!campo) {
@@ -312,6 +326,8 @@
       }
       // Detectar um novo aviso mesmo quando o texto de sucesso se repete.
       const novas=new Set();
+      const linhasAntes=new Map(linhasCodigo(msg.codigo).map(e=>[e,e.innerText]));
+      const conferirLinha=()=>{if(msg.etapa==='recebimento' && linhasCodigo(msg.codigo).some(e=>sucessoLinha(e)&&(!linhasAntes.has(e)||linhasAntes.get(e)!==e.innerText))) novas.add('Sucesso: '+msg.codigo);};
       const anteriores=new Map([...document.querySelectorAll(SEL_MSG)].filter(visivel).map(e=>[e,e.innerText.trim()]));
       const observar=registros=>{
         for(const m of registros){
@@ -325,10 +341,11 @@
       const monitor=new MutationObserver(observar);
       monitor.observe(document.body,{subtree:true,childList:true,characterData:true});
       try {
-        digitar(campo,msg.codigo);
+        await digitar(campo,msg.codigo);
+        conferirLinha();
         observar(monitor.takeRecords());
         const fim=Date.now()+30000;
-        while(!novas.size && Date.now()<fim) await esperarMudanca(fim-Date.now());
+        while(!novas.size && Date.now()<fim) {await esperarMudanca(Math.min(250,fim-Date.now()));conferirLinha();}
       } finally { monitor.disconnect(); }
       const url=location.href===rota?rota:'';
       const resposta=[...novas].join(' | ').slice(0,300);
