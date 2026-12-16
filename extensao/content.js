@@ -94,6 +94,8 @@
   function campoEtapa(etapa) {
     const re=({saca:/palete.*saca.*awb/,recebimento:/pedido.*saca/,expedicao:/etiqueta.*referencia/})[etapa];
     const campos=[...document.querySelectorAll('input')].filter(i=>ehCampoTexto(i)&&visivel(i)&&!/^tracking/i.test(i.placeholder||''));
+    const exatos=campos.filter(i=>i.name==='scanNumber');
+    if(exatos.length) return exatos.length===1?exatos[0]:null;
     const candidatos=campos.filter(i=>{
       if(i.closest('#scanNumber')) return true;
       for(let el=i.parentElement,n=0;el&&n<5;el=el.parentElement,n++){
