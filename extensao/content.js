@@ -193,6 +193,14 @@
     const limite = Date.now() + 60000;
     if (!location.hash.includes('dsTrackQuery') || !/^[A-Z0-9-]{6,40}$/i.test(codigo))
       return {ok:false,motivo:'Confira o login e a tela de rastreamento.'};
+    // A consulta anterior pode ter deixado o endereço aberto. Volte à aba
+    // que identifica a AWB antes de pesquisar e validar o próximo resultado.
+    const basic=[...document.querySelectorAll('[role="tab"]')].find(e=>visivel(e)&&/^(basic info|informacoes basicas|informacao basica)$/.test(norm(e.innerText)));
+    if(basic && basic.getAttribute('aria-selected')!=='true'){
+      basic.click();
+      while(Date.now()<limite && basic.getAttribute('aria-selected')!=='true') await esperarMudanca(200);
+      if(basic.getAttribute('aria-selected')!=='true')return {ok:false,motivo:'Não foi possível abrir os dados da AWB para conferir a consulta.'};
+    }
     let campo, modo;
     while (Date.now() < limite) {
       // O painel azul também tem "header" no nome. Excluir apenas a busca global.
