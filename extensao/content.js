@@ -13,19 +13,22 @@
   // etapa do Hudson -> item do menu Operação da iMile
   const TELA = { saca: 'Descarregamento', recebimento: 'Recebimento', expedicao: 'Scan de saída', devolucao: 'Devolução', entrega: 'Entregue', problema: 'Problema' };
   // botão que algumas telas (ex.: Chegada) pedem antes de aceitar o bipe
-  const botaoIniciar = () => [...document.querySelectorAll('button, [role="button"], .el-button, .ant-btn, div, span, p')]
-    .find((b) => visivel(b) && !b.disabled && /^comecar leitura$|^iniciar leitura$|^start scan/.test(norm(b.innerText ?? b.textContent)));
+  function fecharAvisoImpressora() {
+    const titulos=[...document.querySelectorAll('div,span,h1,h2,h3,p')].filter(e=>visivel(e)&&norm(e.innerText)==='falha na impressora');
+    for(const titulo of titulos){
+      for(let el=titulo,n=0;el&&n<8&&el!==document.body;el=el.parentElement,n++){
+        const botoes=[...el.querySelectorAll('button')].filter(b=>visivel(b)&&!b.disabled&&norm(b.innerText)==='fechar');
+        if(botoes.length===1&&/clodop/i.test(el.innerText)){botoes[0].click();return true;}
+      }
+    }
+    return false;
+  }
   async function esperarCampo(ms, etapa) {
-    const fim=Date.now()+ms; let iniciou=false;
+    const fim=Date.now()+ms;
     while(Date.now()<fim){
-      const c = campoEtapa(etapa);
-      const inicio = botaoIniciar();
-      if (inicio && !iniciou) { iniciou=true; inicio.click(); await espera(600); continue; }
-      if (c && !inicio) return c;
-      // campo travado: tenta "Começar Leitura"
-      const b = botaoIniciar();
-      const travado = [...document.querySelectorAll('input')].some((i) => visivel(i) && (i.disabled || i.readOnly) && DICA.test([i.placeholder, textoRotulo(i)].join(' ')));
-      if (b && travado && !iniciou) { iniciou=true; b.click(); await espera(600); continue; }
+      if(fecharAvisoImpressora()){await espera(500);continue;}
+      const c=campoEtapa(etapa);
+      if(c)return c;
       await espera(250);
     }
     return null;
@@ -114,7 +117,7 @@
     const unico=xs=>xs.length===1?xs[0]:null;
     const raiz=()=>unico([...document.querySelectorAll('div[name="daCode"]')].filter(visivel));
     const selecionado=()=>contem(raiz());
-    const campoMotorista=await aguardar(raiz);
+    const campoMotorista=await aguardar(()=>{if(fecharAvisoImpressora())return null;return raiz();});
     if(!selecionado()){
       campoMotorista.click();
       const busca=await aguardar(()=>unico([...document.querySelectorAll('input.MuiInputBase-inputAdornedStart')].filter(i=>visivel(i)&&ehCampoTexto(i)&&i.placeholder==='Por favor, insira...'&&i.name!=='scanNumber')));
@@ -133,8 +136,7 @@
     const forcar=await aguardar(()=>chave('Forçar atribuição'));
     if(ofd===forcar||forcar.checked)throw Error('Desative Forçar atribuição antes de enviar.');
     if(!ofd.checked){ofd.click();await aguardar(()=>chave('OFD automático')?.checked===true);}
-    const inicio=botaoIniciar(); if(inicio){inicio.click();await espera(600);}
-    const campo=await aguardar(()=>campoEtapa('expedicao'));
+    const campo=await esperarCampo(30000,'expedicao');
     if(!ehCampoTexto(campo)||campo.value||!selecionado()||chave('OFD automático')?.checked!==true||chave('Forçar atribuição')?.checked!==false)throw Error('A saída não está pronta para receber a encomenda.');
     return campo;
   }
