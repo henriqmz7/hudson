@@ -15,12 +15,18 @@ async function abaImile() {
 // Cada tarefa usa sua própria aba, sem navegar nas abas do usuário.
 const URL_IMILE = 'https://ds.imile.com/';
 const espera = ms => new Promise(resolve => setTimeout(resolve, ms));
+const CHAVES = ['abaSacaId','abaRecebimentoId','abaSaidaId','abaConsultaId','abaBipagemId'];
 async function preparar(chave, url, consulta=false) {
   const id = (await chrome.storage.session.get(chave))[chave];
   let aba = id && await chrome.tabs.get(id).catch(()=>null);
   if (!aba || !aba.url?.startsWith(URL_IMILE) || ehConsulta(aba)!==consulta ||
       aba.url.includes('DriverManageCenter')) {
-    aba = await chrome.tabs.create({url, active:false});
+    const reservas = await chrome.storage.session.get(CHAVES);
+    const ocupadas = new Set(CHAVES.filter(k=>k!==chave).map(k=>reservas[k]));
+    // Reaproveita uma aba já aberta na rota exata, inclusive após reiniciar o navegador.
+    const abertas = await chrome.tabs.query({url: IMILE});
+    aba = url!==URL_IMILE && abertas.find(a=>a.url===url && !ocupadas.has(a.id));
+    if (!aba) aba = await chrome.tabs.create({url, active:false});
     await chrome.storage.session.set({[chave]:aba.id});
   } else if (aba.discarded) {
     await chrome.tabs.update(aba.id,{url});
@@ -61,12 +67,13 @@ async function lancar(codigo, etapa, entregador) {
   if(etapa==='expedicao' && !/^D\d+$/i.test(entregador?.codigo||'')) return {ok:false,motivo:'Cadastre o código D do entregador da iMile no Hudson.'};
   const url=etapa==='expedicao'?URL_IMILE+'#/DSOperation/DSDelivery/assignDA':etapa==='recebimento'?URL_IMILE+'#/DSOperation/OperationManagement/arrivalScan':telasV4[etapa];
   const destino=url?.startsWith(URL_IMILE)?url:URL_IMILE;
-  const aba=await preparar(etapa==='expedicao'?'abaSaidaId':'abaBipagemId',destino);
+  const chave = ({saca:'abaSacaId',recebimento:'abaRecebimentoId',expedicao:'abaSaidaId'})[etapa] || 'abaBipagemId';
+  const aba=await preparar(chave,destino);
   // Após enviar, nunca repetir automaticamente, mesmo se a resposta se perder.
   const msg={tipo:'digitar',codigo,etapa,entregador,jaNaTela:destino!==URL_IMILE,origem:aba.url};
   const r=await chrome.tabs.sendMessage(aba.id,msg,{frameId:0}).catch(()=>null)
     || {ok:false,motivo:'Sem confirmação. Confira a iMile antes de repetir.'};
-  if(r.ok && r.url?.startsWith(URL_IMILE+'#') && r.url!==URL_IMILE+'#/' && r.url=== (await chrome.tabs.get(aba.id).catch(()=>null))?.url){
+  if(r.url?.startsWith(URL_IMILE+'#') && r.url!==URL_IMILE+'#/' && !/DriverManageCenter|dsTrackQuery|login/i.test(r.url) && r.url=== (await chrome.tabs.get(aba.id).catch(()=>null))?.url){
     telasV4[etapa]=r.url;
     await set({telasV4});
   }
@@ -90,7 +97,7 @@ async function cadastrarMotorista(dados) {
 let filaCep=Promise.resolve();
 let filaEnvio = Promise.resolve();
 chrome.runtime.onMessage.addListener((msg, _s, responder) => {
-  if (msg.tipo === 'lancarNaImile') { filaEnvio = filaEnvio.catch(()=>{}).then(()=>lancar(msg.codigo,msg.etapa,msg.entregador)); filaEnvio.then(responder, () => responder({ ok: false, motivo: 'erro na extensão' })); return true; }
+  if (msg.tipo === 'lancarNaImile') { filaEnvio = filaEnvio.catch(()=>{}).then(()=>lancar(msg.codigo,msg.etapa,msg.entregador)); filaEnvio.then(responder, e => responder({ ok: false, motivo: e.message || 'erro na extensão' })); return true; }
   if (msg.tipo === 'buscarCep') { filaCep=filaCep.catch(()=>{}).then(()=>buscarCep(msg.codigo)); filaCep.then(responder, () => responder({ ok: false, motivo: 'erro na extensão' })); return true; }
   if (msg.tipo === 'statusImile') { abaImile().then((a) => responder({ aberta: !!a, titulo: a?.title || '' })); return true; }
   if (msg.tipo === 'cadastrarMotorista') { if (!_s.url?.startsWith('https://hudson-bipagem.vercel.app/')) return; cadastrarMotorista(msg.dados || {}).then(responder, () => responder({ ok: false, motivo: 'erro ao abrir cadastro' })); return true; }
