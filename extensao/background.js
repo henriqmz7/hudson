@@ -97,6 +97,12 @@ async function cadastrarMotorista(dados) {
 let filaCep=Promise.resolve();
 let filaEnvio = Promise.resolve();
 chrome.runtime.onMessage.addListener((msg, _s, responder) => {
+  if (_s.url?.split(/[?#]/)[0] === 'https://hudson-bipagem.vercel.app/teste-hudson.html') {
+    if (!['lancarNaImile','buscarCep'].includes(msg.tipo)) { responder({ok:false,motivo:'Operação indisponível no laboratório.'}); return; }
+    filaLab=filaLab.catch(()=>{}).then(()=>executarLab(msg));
+    filaLab.then(responder,e=>responder({ok:false,motivo:e.message||'Erro no laboratório'})); return true;
+  }
+
   if (msg.tipo === 'lancarNaImile') { filaEnvio = filaEnvio.catch(()=>{}).then(()=>lancar(msg.codigo,msg.etapa,msg.entregador)); filaEnvio.then(responder, e => responder({ ok: false, motivo: e.message || 'erro na extensão' })); return true; }
   if (msg.tipo === 'buscarCep') { filaCep=filaCep.catch(()=>{}).then(()=>buscarCep(msg.codigo)); filaCep.then(responder, () => responder({ ok: false, motivo: 'erro na extensão' })); return true; }
   if (msg.tipo === 'statusImile') { abaImile().then((a) => responder({ aberta: !!a, titulo: a?.title || '' })); return true; }
@@ -111,3 +117,34 @@ chrome.runtime.onInstalled.addListener(async () => {
   const imile = await chrome.tabs.query({ url: IMILE }).catch(() => []);
   for (const a of imile) chrome.scripting.executeScript({ target: { tabId: a.id, allFrames: true }, files: ['content.js'] }).catch(() => {});
 });
+
+/* Laboratório isolado: nunca usa URLs, reservas ou contadores de produção. */
+const LAB = 'https://hudson-bipagem.vercel.app/imile-teste.html';
+const LAB_ROTAS = {saca:'#/DSOperation/OperationManagement/unloadScan',recebimento:'#/DSOperation/OperationManagement/arrivalScan',expedicao:'#/DSOperation/DSDelivery/assignDA',cep:'#/DSOperation/WaybillManagement/dsTrackQuery'};
+let filaLab=Promise.resolve();
+async function executarLab(msg){
+  const etapa=msg.tipo==='buscarCep'?'cep':msg.etapa;
+  if(!Object.hasOwn(LAB_ROTAS,etapa)||!/^TEST-[A-Z0-9-]{1,30}$/.test(msg.codigo||'')) return {ok:false,motivo:'Use somente códigos fictícios TEST-... no laboratório.'};
+  const url=LAB+LAB_ROTAS[etapa], chave='lab_'+etapa;
+  const id=(await chrome.storage.session.get(chave))[chave];
+  let aba=id&&await chrome.tabs.get(id).catch(()=>null);
+  if(!aba||aba.url!==url){
+    aba=(await chrome.tabs.query({url:LAB+'*'})).find(a=>a.url===url);
+    if(!aba) aba=await chrome.tabs.create({url,active:false});
+    await chrome.storage.session.set({[chave]:aba.id});
+  }
+  await chrome.tabs.update(aba.id,{autoDiscardable:false}).catch(()=>{});
+  const fim=Date.now()+30000;
+  while(Date.now()<fim){
+    const atual=await chrome.tabs.get(aba.id);
+    if(atual.url===url&&atual.status==='complete'){
+      const pronto=await chrome.tabs.sendMessage(aba.id,{tipo:'pronto'},{frameId:0}).catch(()=>null);
+      if(pronto===url){
+        return await chrome.tabs.sendMessage(aba.id,etapa==='cep'?{tipo:'consultarCep',codigo:msg.codigo}:{tipo:'digitar',codigo:msg.codigo,etapa,entregador:msg.entregador,jaNaTela:true,origem:url},{frameId:0});
+      }
+      await chrome.scripting.executeScript({target:{tabId:aba.id},files:['content.js']}).catch(()=>{});
+    }
+    await espera(300);
+  }
+  return {ok:false,motivo:'Simulador não respondeu.'};
+}

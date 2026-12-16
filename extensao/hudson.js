@@ -40,6 +40,15 @@
     });
   });
 
+  if(location.pathname==='/teste-hudson.html'){
+    window.addEventListener('hudson-lab',e=>{
+      let d;try{d=JSON.parse(e.detail)}catch{return}
+      chrome.runtime.sendMessage({tipo:d.etapa==='cep'?'buscarCep':'lancarNaImile',codigo:d.codigo,etapa:d.etapa,entregador:d.entregador},r=>{
+        const erro=chrome.runtime.lastError;
+        window.dispatchEvent(new CustomEvent('hudson-lab-resp',{detail:JSON.stringify({id:d.id,...(erro?{ok:false,motivo:erro.message}:r||{ok:false,motivo:'Sem resposta'})})}));
+      });
+    });
+  }
   function aviso(txt, ok) {
     const d = document.createElement('div');
     d.textContent = txt;

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hudson Bipagem",
-  "version": "3.9.0",
+  "version": "3.10.0",
   "description": "Bipe no Hudson e o mesmo código é lançado sozinho na tela certa da iMile.",
   "permissions": [
     "storage",
@@ -34,6 +34,15 @@
       ],
       "js": [
         "hudson.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://hudson-bipagem.vercel.app/imile-teste.html*"
+      ],
+      "js": [
+        "content.js"
       ],
       "run_at": "document_idle"
     }
