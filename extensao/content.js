@@ -124,7 +124,7 @@
       busca.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(busca,codigo);
       busca.dispatchEvent(new Event('input',{bubbles:true}));
-      const opcao=await aguardar(()=>unico([...document.querySelectorAll('.ImileMenuItem-primary[aria-label]')].filter(e=>visivel(e)&&contem(e)&&e.getAttribute('aria-label').toUpperCase().split(/[^A-Z0-9]+/).includes(codigo))));
+      const opcao=await aguardar(()=>unico([...document.querySelectorAll('.ImileMenuItem-primary')].filter(e=>visivel(e)&&contem(e))));
       opcao.click();
       await aguardar(selecionado);
     }
