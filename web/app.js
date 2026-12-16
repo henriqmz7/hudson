@@ -227,9 +227,28 @@ function detalhe(cod) {
   const e = encomendas.get(cod); if (!e) return;
   $('#detalhe').hidden = false; $('#det-codigo').textContent = cod;
   $('#det-lista').innerHTML = [...e.eventos].reverse().map((b) => `<li><b>${NOMES[b.tipo] || b.tipo}</b>
-    <small>${new Date(b.criado_em).toLocaleString('pt-BR')} · ${esc(b.usuario_email || '')}${b.observacao ? ' · ' + esc(b.observacao) : ''}${b.cep ? ' · CEP ' + esc(b.cep) : ''}${b.lote ? ' · carga ' + esc(b.lote) : ''}${b.imile_ok === true ? ' · lançado na iMile' : b.imile_ok === false ? ' · NÃO lançado na iMile' : ''}${b.imile_resposta ? ' (' + esc(b.imile_resposta) + ')' : ''}</small></li>`).join('');
+    <small>${new Date(b.criado_em).toLocaleString('pt-BR')} · ${esc(b.usuario_email || '')}${b.observacao ? ' · ' + esc(b.observacao) : ''}${b.cep ? ' · CEP ' + esc(b.cep) : ''}${b.lote ? ' · carga ' + esc(b.lote) : ''}${b.imile_ok === true ? ' · lançado na iMile' : b.imile_ok === false ? ' · NÃO lançado na iMile' : ''}${b.imile_resposta ? ' (' + esc(b.imile_resposta) + ')' : ''}</small>${administrador ? `<button type="button" class="apagar-bip" data-id="${esc(b.id)}">Apagar bipagem</button>` : ''}</li>`).join('');
 }
 
+let apagandoBipagem = false;
+$('#det-lista').addEventListener('click', async ev => {
+  const botao = ev.target.closest('.apagar-bip');
+  if (!botao || !administrador || apagandoBipagem) return;
+  const id = botao.dataset.id;
+  const b = bipagens.find(x => String(x.id) === id);
+  if (!b || pendentesImile.has(b.codigo)) return alert('Aguarde o envio pendente antes de apagar.');
+  if (!confirm('Apagar definitivamente a bipagem de ' + b.codigo + ' (' + (NOMES[b.tipo] || b.tipo) + ')? O desempenho será recalculado. Isso não desfaz a operação na iMile.')) return;
+  apagandoBipagem = true; botao.disabled = true;
+  try {
+    const {data,error} = await sb.from('bipagens').delete().eq('id',id).select('id');
+    if(error || !data?.length) throw Error(error?.message || 'Exclusão não autorizada. Confira a política de exclusão no Supabase.');
+    bipagens = bipagens.filter(x => String(x.id) !== id);
+    recalcular();
+    if(encomendas.has(b.codigo)) detalhe(b.codigo); else $('#detalhe').hidden = true;
+    await desempenho();
+  } catch(e) { alert('Não foi possível apagar: ' + e.message); }
+  finally { apagandoBipagem = false; botao.disabled = false; }
+});
 $('#btn-csv').onclick = () => {
   const linhas = [['codigo', 'situacao', 'lote', 'primeira_bipagem', 'ultima_bipagem', 'ultimo_usuario', 'total_bipagens']];
   for (const e of listaFiltrada()) linhas.push([e.codigo, NOMES[e.situacao] || e.situacao, e.lote || '', e.primeira, e.ultima, e.por || '', e.eventos.length]);
@@ -620,6 +639,13 @@ function bip(ok) {
 // ---------- tempo real ----------
 function aoVivo() {
   sb.channel('bipagens').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bipagens' }, (p) => adicionar(p.new))
+    .on('postgres_changes', {event:'DELETE',schema:'public',table:'bipagens'}, p => {
+      const cod = $('#det-codigo').textContent;
+      bipagens = bipagens.filter(b => String(b.id) !== String(p.old.id));
+      recalcular();
+      if (!$('#detalhe').hidden) { if(encomendas.has(cod)) detalhe(cod); else $('#detalhe').hidden=true; }
+      if(administrador && !$('#aba-desempenho').hidden) desempenho();
+    })
     .subscribe((st) => $('#status-ao-vivo').classList.toggle('off', st !== 'SUBSCRIBED'));
   setInterval(recalcular, 5 * 6e4); // atualiza "paradas" com o passar do tempo
 }
