@@ -431,6 +431,12 @@ function bloquear(codigo, ent, cep, motivo, duvida, cidade = null) {
 } 
 async function processar(codigo, tipo, lote, entId) {
   if (pendentesImile.has(codigo)) return msgBip('Já existe um envio pendente para ' + codigo + '. Confira a iMile antes de repetir.', false);
+  const anteriores = encomendas.get(codigo)?.eventos || [];
+  if (anteriores.some(x => x.tipo === tipo && x.imile_ok === true && (tipo !== 'expedicao' || String(x.entregador_id) === String(entId)))) {
+    msgBip('Já bipado e confirmado na iMile: ' + codigo + '. Próxima encomenda.', false);
+    bip(false);
+    return;
+  }
   if (tipo !== 'expedicao') return gravar({ codigo, tipo, lote });
   const ent = entregadores.find(x => entregadorValido(x) && String(x.id) === entId);
   if (!ent) { msgBip('Escolha o entregador antes de bipar a saída.', false); bip(false); $('#bip-entregador').focus(); return; }
