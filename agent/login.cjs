@@ -18,7 +18,7 @@ async function inspect(p,base){
  if(!expected[base])return {state:'unknown',label:'Base não validada: '+station};
  return station===expected[base]?{state:'ok',label:'Conectado · '+station}:{state:'wrong',label:'Base incorreta · '+station};
 }
-module.exports=async function setup(bases,logins,openBase,openWeb){
+module.exports=async function setup(bases,logins,openBase,openWeb,selectBase){
  const panel=await require('./native-panel.cjs')();
  const file=path.join(dir,'credentials.dpapi');
  let saved={};
@@ -43,7 +43,7 @@ module.exports=async function setup(bases,logins,openBase,openWeb){
  }
  await panel.exposeBinding('selectBase',async ({page,frame},base)=>{
  if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(base))return 'Base inválida.';
- try{const p=await openBase(base);return (await inspect(p,base)).label;}catch{return 'Não foi possível abrir a base.';}
+ try{await selectBase(base);const p=await openBase(base);return (await inspect(p,base)).label;}catch{return 'Não foi possível abrir a base.';}
  });
  await panel.exposeBinding('configureBase',async ({page,frame},data)=>{
   if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(data.base))return 'Origem inválida.';
@@ -96,3 +96,5 @@ module.exports=async function setup(bases,logins,openBase,openWeb){
  },1500);timer.unref();
 
 };
+
+module.exports.inspect=inspect;
