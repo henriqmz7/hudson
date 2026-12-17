@@ -87,8 +87,9 @@ async function entrar(sessao, codigo = false) {
     }
   });
   await carregar();
-  carregarEntregadores();
+  await carregarEntregadores();
   aoVivo();
+  restaurarFila(sessao.user.id);
 }
 
 // ---------- dados ----------
@@ -361,6 +362,36 @@ let ultimoCod = '', ultimoT = 0;
 let esperandoCep = null;   // { codigo, ent, resolver } enquanto aguarda o CEP digitado
 let fila = Promise.resolve(); // bipagens processadas uma de cada vez (a busca de CEP leva uns segundos)
 let filaQtd = 0;
+let chaveFila = null;
+let registrosFila = [];
+const baseFila = () => document.querySelector('#hudson-agent-base')?.textContent.trim() || '';
+function salvarFila(){localStorage.setItem(chaveFila,JSON.stringify(registrosFila));}
+function restaurarFila(uid){
+  chaveFila='hudson-fila-v1:'+uid;
+  try{registrosFila=JSON.parse(localStorage.getItem(chaveFila)||'[]');}catch(e){msgBip('Fila local ilegível. Não foi apagada.',false);chaveFila=null;return;}
+  const pendentes=registrosFila.filter(x=>x.estado==='aguardando');
+  const revisar=registrosFila.filter(x=>x.estado!=='aguardando');
+  if(revisar.length)alert('Confira na iMile antes de repetir estas bipagens interrompidas: '+revisar.map(x=>x.codigo).join(', '));
+  if(pendentes.length){
+    if(!baseFila()||pendentes.some(x=>x.base!==baseFila())){msgBip('Fila salva: '+pendentes.length+' encomendas. Selecione a base original no Agent e recarregue.',false);return;}
+    for(const item of pendentes) enfileirarSalvo(item);
+  }
+}
+function enfileirarSalvo(item){
+  const {codigo:lido,tipo,lote,entId}=item;
+  filaQtd++; atualizarFila();
+  const modoFila=tipo==='expedicao' && /^KW/i.test(lido)?'kwai':'normal';
+  const anterior=filasBipagem.get(modoFila)||Promise.resolve();
+  const tarefa=anterior.then(async()=>{
+    if(!baseFila()||baseFila()!==item.base){msgBip('Fila preservada: selecione a base original e recarregue.',false);return;}
+    item.estado='processando';salvarFila();
+    await processar(lido,tipo,lote,entId);
+    if(pendentesImile.has(lido))return;
+    registrosFila=registrosFila.filter(x=>x.id!==item.id);salvarFila();
+  }).catch(err=>{msgBip('Erro: '+err.message+' · confira '+lido,false);}).finally(()=>{antecipadas.delete(lido);filaQtd=Math.max(0,filaQtd-1);atualizarFila();});
+  filasBipagem.set(modoFila,tarefa);
+}
+window.addEventListener('beforeunload',e=>{if(filaQtd){e.preventDefault();e.returnValue='';}});
 const filasBipagem = new Map();
 const filasConsulta = new Map();
 const antecipadas = new Map();
@@ -480,12 +511,13 @@ window.addEventListener('submit', (e) => {
   if (lido === ultimoCod && Date.now() - ultimoT < 3000) return;
   ultimoCod = lido; ultimoT = Date.now();
   const tipo = $('#bip-tipo').value, lote = $('#bip-lote').value.trim() || null, entId = $('#bip-entregador').value;
+  if(!chaveFila||!baseFila()){inp.value=lido;return msgBip('Conecte a base no Agent antes de bipar.',false);}
+  if(registrosFila.some(x=>x.codigo===lido&&x.tipo===tipo&&x.entId===entId)){return msgBip('Código já está na fila ou precisa de conferência: '+lido,false);}
+  const item={id:crypto.randomUUID(),codigo:lido,tipo,lote,entId,base:baseFila(),estado:'aguardando'};
+  registrosFila.push(item);
+  try{salvarFila();}catch(e){registrosFila.pop();inp.value=lido;return msgBip('Não foi possível salvar a fila local.',false);}
   if(tipo==='expedicao') anteciparDestino(lido);
-  filaQtd++; atualizarFila();
-  const modoFila=tipo==='expedicao' && /^KW/i.test(lido)?'kwai':'normal';
-  const anterior=filasBipagem.get(modoFila)||Promise.resolve();
-  const tarefa=anterior.then(() => processar(lido, tipo, lote, entId)).catch((err) => { console.error(err); msgBip('Erro: ' + err.message, false); }).finally(() => { antecipadas.delete(lido); filaQtd = Math.max(0, filaQtd - 1); atualizarFila(); });
-  filasBipagem.set(modoFila,tarefa);
+  enfileirarSalvo(item);
 }, true);
 
 // ---------- aba Entregadores ----------
