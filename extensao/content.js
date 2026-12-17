@@ -8,6 +8,7 @@
   const textoRotulo = (i) => { const f = i.closest('label, .el-form-item, .ant-form-item, [class*="form-item"]'); return f ? (f.innerText ?? f.textContent) : ''; };
   let ultimoFocado = null;
   let ultimaSaidaConfirmada = null;
+  let ultimaSaidaFinalizada = null;
   const ehBuscaTopo = (i) => /^tracking/i.test(i.placeholder || '') || !!i.closest('header, .navbar, [class*="header"], [class*="Header"]');
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -152,9 +153,9 @@
     if(!forcar.checked){forcar.click();await aguardar(()=>chave('Forçar atribuição')?.checked===true);}
     if(!ofd.checked){ofd.click();await aguardar(()=>chave('OFD automático')?.checked===true);}
     let campo=await esperarCampo(30000,'expedicao');
-    // Limpar somente o código anterior cuja saída foi confirmada nesta página.
+    // Limpar código anterior somente após resultado terminal da tentativa nesta página.
     const saidaNaTabela=codigo=>[...document.querySelectorAll('tr,[role="row"]')].some(e=>visivel(e)&&(e.innerText||'').split(/[^A-Za-z0-9-]+/).includes(codigo)&&/\b(sucesso|success)\b/i.test(e.innerText)&&!/sem sucesso|unsuccess|falha|erro/i.test(e.innerText));
-    if(campo.value && (campo.value===ultimaSaidaConfirmada || saidaNaTabela(campo.value)) && ![...document.querySelectorAll('[role="dialog"], [aria-modal="true"], .MuiDialog-root')].some(visivel)){
+    if(campo.value && (campo.value===ultimaSaidaConfirmada || campo.value===ultimaSaidaFinalizada || saidaNaTabela(campo.value)) && ![...document.querySelectorAll('[role="dialog"], [aria-modal="true"], .MuiDialog-root')].some(visivel)){
       campo.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,'');
       campo.dispatchEvent(new Event('input',{bubbles:true}));
@@ -376,7 +377,7 @@
       const monitor=new MutationObserver(observar);
       monitor.observe(document.body,{subtree:true,childList:true,characterData:true});
       try {
-        if(msg.etapa==='expedicao') ultimaSaidaConfirmada=null;
+        if(msg.etapa==='expedicao'){ultimaSaidaConfirmada=null;ultimaSaidaFinalizada=null;}
         await digitar(campo,msg.codigo);
         conferirLinha();
         observar(monitor.takeRecords());
@@ -387,6 +388,7 @@
       const resposta=[...novas].join(' | ').slice(0,300);
       const ok=/sucesso|success|realizad[oa]|registrad[oa]/i.test(resposta) && !/erro|falh|invalid|inválid|não|fora da|fail|unsuccess|sem sucesso/i.test(resposta);
       if(ok && url && msg.etapa==='expedicao') ultimaSaidaConfirmada=msg.codigo;
+      if(url && msg.etapa==='expedicao' && (ok || /erro|falh|invalid|inválid|fail|unsuccess/i.test(resposta))) ultimaSaidaFinalizada=msg.codigo;
       responder({ ok, resposta, motivo:ok?'':resposta||'Sem confirmação da iMile. Confira antes de repetir.', url });
     })().catch(e=>responder({ok:false,motivo:e.message||"Sem confirmação. Confira antes de repetir."}));
     return true;
