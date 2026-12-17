@@ -153,7 +153,8 @@
     if(!ofd.checked){ofd.click();await aguardar(()=>chave('OFD automático')?.checked===true);}
     let campo=await esperarCampo(30000,'expedicao');
     // Limpar somente o código anterior cuja saída foi confirmada nesta página.
-    if(campo.value && campo.value===ultimaSaidaConfirmada && ![...document.querySelectorAll('[role="dialog"], [aria-modal="true"], .MuiDialog-root')].some(visivel)){
+    const saidaNaTabela=codigo=>[...document.querySelectorAll('tr,[role="row"]')].some(e=>visivel(e)&&(e.innerText||'').split(/[^A-Za-z0-9-]+/).includes(codigo)&&/\b(sucesso|success)\b/i.test(e.innerText)&&!/sem sucesso|unsuccess|falha|erro/i.test(e.innerText));
+    if(campo.value && (campo.value===ultimaSaidaConfirmada || saidaNaTabela(campo.value)) && ![...document.querySelectorAll('[role="dialog"], [aria-modal="true"], .MuiDialog-root')].some(visivel)){
       campo.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,'');
       campo.dispatchEvent(new Event('input',{bubbles:true}));
@@ -161,7 +162,10 @@
       await espera(150);
       campo=await esperarCampo(30000,'expedicao');
     }
-    if(!ehCampoTexto(campo)||campo.value||!selecionado()||chave('OFD automático')?.checked!==true||chave('Forçar atribuição')?.checked!==true)throw Error('A saída não está pronta para receber a encomenda.');
+    if(!ehCampoTexto(campo))throw Error('Campo de saída indisponível.');
+    if(campo.value)throw Error('Campo de saída contém código anterior sem confirmação reconhecida. Confira a tabela da iMile.');
+    if(!selecionado())throw Error('Motorista selecionado não corresponde ao solicitado.');
+    if(chave('OFD automático')?.checked!==true||chave('Forçar atribuição')?.checked!==true)throw Error('Controles de saída não estão ativados.');
     return campo;
   }
 
@@ -356,7 +360,7 @@
       // Detectar um novo aviso mesmo quando o texto de sucesso se repete.
       const novas=new Set();
       const linhasAntes=new Map(linhasCodigo(msg.codigo).map(e=>[e,e.innerText]));
-      const conferirLinha=()=>{if(msg.etapa==='recebimento' && linhasCodigo(msg.codigo).some(e=>sucessoLinha(e)&&(!linhasAntes.has(e)||linhasAntes.get(e)!==e.innerText))) novas.add('Sucesso: '+msg.codigo);};
+      const conferirLinha=()=>{if(['recebimento','expedicao'].includes(msg.etapa) && linhasCodigo(msg.codigo).some(e=>sucessoLinha(e)&&(!linhasAntes.has(e)||linhasAntes.get(e)!==e.innerText))) novas.add('Sucesso: '+msg.codigo);};
       const anteriores=new Map([...document.querySelectorAll(SEL_MSG)].filter(visivel).map(e=>[e,e.innerText.trim()]));
       const observar=registros=>{
         for(const m of registros){
