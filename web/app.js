@@ -361,6 +361,7 @@ let ultimoCod = '', ultimoT = 0;
 let esperandoCep = null;   // { codigo, ent, resolver } enquanto aguarda o CEP digitado
 let fila = Promise.resolve(); // bipagens processadas uma de cada vez (a busca de CEP leva uns segundos)
 let filaQtd = 0;
+const filasBipagem = new Map();
 const filasConsulta = new Map();
 const antecipadas = new Map();
 function anteciparDestino(codigo){
@@ -370,7 +371,7 @@ function anteciparDestino(codigo){
   filasConsulta.set(modo,tarefa);
   antecipadas.set(codigo,tarefa);
 }
-function atualizarFila() { const el = $('#bip-fila'); if (el) el.textContent = filaQtd ? `Na fila: ${filaQtd} · processando em ordem` : 'Fila vazia'; }
+function atualizarFila() { const el = $('#bip-fila'); if (el) el.textContent = filaQtd ? `Na fila: ${filaQtd} · filas AWB e Kwai independentes` : 'Fila vazia'; }
 const pendentesImile = new Map(); // codigo -> {id, linha}
 const msgBip = (txt, ok) => { const m = $('#bip-msg'); m.className = 'msg ' + (ok ? 'ok' : 'ruim'); m.textContent = txt; };
 const passo = (txt) => { const p = $('#bip-passo'); p.hidden = !txt; p.textContent = txt || ''; };
@@ -481,7 +482,10 @@ window.addEventListener('submit', (e) => {
   const tipo = $('#bip-tipo').value, lote = $('#bip-lote').value.trim() || null, entId = $('#bip-entregador').value;
   if(tipo==='expedicao') anteciparDestino(lido);
   filaQtd++; atualizarFila();
-  fila = fila.then(() => processar(lido, tipo, lote, entId)).catch((err) => { console.error(err); msgBip('Erro: ' + err.message, false); }).finally(() => { antecipadas.delete(lido); filaQtd = Math.max(0, filaQtd - 1); atualizarFila(); });
+  const modoFila=tipo==='expedicao' && /^KW/i.test(lido)?'kwai':'normal';
+  const anterior=filasBipagem.get(modoFila)||Promise.resolve();
+  const tarefa=anterior.then(() => processar(lido, tipo, lote, entId)).catch((err) => { console.error(err); msgBip('Erro: ' + err.message, false); }).finally(() => { antecipadas.delete(lido); filaQtd = Math.max(0, filaQtd - 1); atualizarFila(); });
+  filasBipagem.set(modoFila,tarefa);
 }, true);
 
 // ---------- aba Entregadores ----------
