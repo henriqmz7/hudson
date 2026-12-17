@@ -1,2 +1,2 @@
 const {contextBridge,ipcRenderer}=require('electron');
-for(const name of ['configureBase','verifyBase','openHudson','startup'])contextBridge.exposeInMainWorld(name,data=>ipcRenderer.invoke('hudson-panel',name,data));
+for(const name of ['selectBase','configureBase','verifyBase','openHudson','startup'])contextBridge.exposeInMainWorld(name,data=>ipcRenderer.invoke('hudson-panel',name,data));
