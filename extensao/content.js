@@ -153,9 +153,9 @@
     if(!forcar.checked){forcar.click();await aguardar(()=>chave('Forçar atribuição')?.checked===true);}
     if(!ofd.checked){ofd.click();await aguardar(()=>chave('OFD automático')?.checked===true);}
     let campo=await esperarCampo(30000,'expedicao');
-    // Limpar código anterior somente após resultado terminal da tentativa nesta página.
+    // A iMile seleciona integralmente o código residual para a próxima leitura. Limpar sem Enter não reenvia a operação anterior nem confirma seu resultado.
     const saidaNaTabela=codigo=>[...document.querySelectorAll('tr,[role="row"]')].some(e=>visivel(e)&&(e.innerText||'').split(/[^A-Za-z0-9-]+/).includes(codigo)&&/\b(sucesso|success)\b/i.test(e.innerText)&&!/sem sucesso|unsuccess|falha|erro/i.test(e.innerText));
-    if(campo.value && (campo.value===ultimaSaidaConfirmada || campo.value===ultimaSaidaFinalizada || saidaNaTabela(campo.value)) && ![...document.querySelectorAll('[role="dialog"], [aria-modal="true"], .MuiDialog-root')].some(visivel)){
+    if(campo.value && (campo.value===ultimaSaidaConfirmada || campo.value===ultimaSaidaFinalizada || saidaNaTabela(campo.value) || (campo.selectionStart===0 && campo.selectionEnd===campo.value.length && !campo.disabled && !campo.readOnly)) && ![...document.querySelectorAll('[role="dialog"], [aria-modal="true"], .MuiDialog-root')].some(visivel)){
       campo.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,'');
       campo.dispatchEvent(new Event('input',{bubbles:true}));
