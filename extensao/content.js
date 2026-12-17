@@ -363,7 +363,17 @@
       // Detectar um novo aviso mesmo quando o texto de sucesso se repete.
       const novas=new Set();
       const linhasAntes=new Map(linhasCodigo(msg.codigo).map(e=>[e,e.innerText]));
-      const conferirLinha=()=>{if(['recebimento','expedicao'].includes(msg.etapa) && linhasCodigo(msg.codigo).some(e=>sucessoLinha(e)&&(!linhasAntes.has(e)||linhasAntes.get(e)!==e.innerText))) novas.add('Sucesso: '+msg.codigo);};
+      const kwai=msg.etapa==='expedicao' && /^KW[A-Z0-9]+$/i.test(msg.codigo);
+      const resultados=()=>[...new Set([...document.querySelectorAll('tr,[role="row"]')].filter(e=>visivel(e)&&sucessoLinha(e)).map(e=>(e.innerText||'').match(/\b\d{10,20}\b/)?.[0]).filter(Boolean))];
+      const awbsAntes=new Set(kwai?resultados():[]);
+      const conferirLinha=()=>{
+        if(location.href!==rota)return;
+        if(['recebimento','expedicao'].includes(msg.etapa) && linhasCodigo(msg.codigo).some(e=>sucessoLinha(e)&&(!linhasAntes.has(e)||linhasAntes.get(e)!==e.innerText))) novas.add('Sucesso: '+msg.codigo);
+        if(kwai && campoEtapa(msg.etapa)?.value===msg.codigo){
+          const novos=resultados().filter(awb=>!awbsAntes.has(awb));
+          if(novos.length===1) novas.add('Sucesso: '+msg.codigo+' / AWB '+novos[0]);
+        }
+      };
       const anteriores=new Map([...document.querySelectorAll(SEL_MSG)].filter(visivel).map(e=>[e,e.innerText.trim()]));
       const observar=registros=>{
         for(const m of registros){
