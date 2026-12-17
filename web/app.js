@@ -361,6 +361,15 @@ let ultimoCod = '', ultimoT = 0;
 let esperandoCep = null;   // { codigo, ent, resolver } enquanto aguarda o CEP digitado
 let fila = Promise.resolve(); // bipagens processadas uma de cada vez (a busca de CEP leva uns segundos)
 let filaQtd = 0;
+const filasConsulta = new Map();
+const antecipadas = new Map();
+function anteciparDestino(codigo){
+  if(antecipadas.has(codigo))return;
+  const modo=/^KW/i.test(codigo)?'ref':'awb';
+  const tarefa=(filasConsulta.get(modo)||Promise.resolve()).then(()=>cepNaImile(codigo)).catch(e=>({ok:false,motivo:e.message}));
+  filasConsulta.set(modo,tarefa);
+  antecipadas.set(codigo,tarefa);
+}
 function atualizarFila() { const el = $('#bip-fila'); if (el) el.textContent = filaQtd ? `Na fila: ${filaQtd} · processando em ordem` : 'Fila vazia'; }
 const pendentesImile = new Map(); // codigo -> {id, linha}
 const msgBip = (txt, ok) => { const m = $('#bip-msg'); m.className = 'msg ' + (ok ? 'ok' : 'ruim'); m.textContent = txt; };
@@ -443,7 +452,7 @@ async function processar(codigo, tipo, lote, entId) {
   if (!ent.cidades?.length) return bloquear(codigo, ent, null, `${ent.nome} está sem cidade no cadastro. Avise o administrador.`, true);
   // a cidade vem da iMile (a extensão olha o Rastreamento); nada para digitar
   passo(`Consultando destino de ${codigo} na iMile…`);
-  const r = await cepNaImile(codigo);
+  const r = await (antecipadas.get(codigo)||cepNaImile(codigo));
   passo('');
   const cep = r.ok && /^\d{8}$/.test(soDigitos(r.cep)) ? soDigitos(r.cep) : null;
   let cidade = r.ok ? r.cidade?.trim() : '';
@@ -470,8 +479,9 @@ window.addEventListener('submit', (e) => {
   if (lido === ultimoCod && Date.now() - ultimoT < 3000) return;
   ultimoCod = lido; ultimoT = Date.now();
   const tipo = $('#bip-tipo').value, lote = $('#bip-lote').value.trim() || null, entId = $('#bip-entregador').value;
+  if(tipo==='expedicao') anteciparDestino(lido);
   filaQtd++; atualizarFila();
-  fila = fila.then(() => processar(lido, tipo, lote, entId)).catch((err) => { console.error(err); msgBip('Erro: ' + err.message, false); }).finally(() => { filaQtd = Math.max(0, filaQtd - 1); atualizarFila(); });
+  fila = fila.then(() => processar(lido, tipo, lote, entId)).catch((err) => { console.error(err); msgBip('Erro: ' + err.message, false); }).finally(() => { antecipadas.delete(lido); filaQtd = Math.max(0, filaQtd - 1); atualizarFila(); });
 }, true);
 
 // ---------- aba Entregadores ----------
