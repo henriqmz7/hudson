@@ -19,17 +19,22 @@ const worker=source.slice(0,begin)+`  async function digitar(campo,codigo) {
 `+source.slice(end);
 const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.join(__dirname,'../extensao'),'hudson.js'),'utf8');
 (async()=>{
- const ctx=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','profile'),{headless:false});
+ let ctx, hudson, webOpening;
  const bases=['Imperatriz','Balsas','Estreito'];
  const contexts=new Map(), queues=new Map();
  const pages=new Map(), logins=new Map();
- for(const base of bases){
-   const c=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','bases',base),{headless:false});
-   contexts.set(base,c);
-   const login=c.pages()[0]||await c.newPage();
-   await login.goto(IMILE);
-   logins.set(base,login);
-   console.log('Faça login na base '+base+' na janela recém-aberta.');
+ const opening=new Map();
+ async function openBase(base){
+   if(!bases.includes(base))throw Error('Base inválida');
+   if(opening.has(base))return opening.get(base);
+   const task=(async()=>{
+     let c=contexts.get(base);
+     if(!c){c=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','bases',base),{headless:false});contexts.set(base,c);c.on('close',()=>{contexts.delete(base);logins.delete(base);});}
+     let p=logins.get(base);
+     if(!p||p.isClosed()){p=c.pages().find(x=>x.url()==='about:blank')||await c.newPage();logins.set(base,p);await p.goto(IMILE,{waitUntil:'domcontentloaded'});}
+     await p.bringToFront();return p;
+   })();
+   opening.set(base,task);try{return await task;}finally{opening.delete(base);}
  }
  const allowed=new Set();
  async function getPage(key,url,context){
@@ -62,16 +67,22 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    // Nunca reenviar automaticamente uma operação sem confirmação.
    return p.evaluate(msg=>new Promise(resolve=>{const timer=setTimeout(()=>resolve({ok:false,motivo:'Sem confirmação. Confira a iMile antes de repetir.'}),120000);window.hudsonAgentListener(msg,{},r=>{clearTimeout(timer);resolve(r);});}),payload);
  }
+ async function openWeb(){
+ if(webOpening)return webOpening;
+ if(hudson&&!hudson.isClosed()){await hudson.bringToFront();return;}
+ webOpening=(async()=>{
+ if(!ctx){ctx=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','profile'),{headless:false});ctx.on('close',()=>{ctx=null;hudson=null;});
  await ctx.exposeBinding('hudsonAgentRequest',({page,frame},msg)=>{
    if(!allowed.has(page)||frame!==page.mainFrame()||new URL(frame.url()).origin!==WEB)return {ok:false,motivo:'Origem não autorizada'};
    const lab=new URL(frame.url()).pathname==='/teste-hudson.html';
    const base=msg.base;
-   if(!lab&&!contexts.has(base))return {ok:false,motivo:'Selecione a base antes de enviar.'};
+   if(!lab&&!contexts.has(base))return {ok:false,motivo:'Conecte a base selecionada no Hudson Agent antes de enviar.'};
    const key=lab?'lab':base;
    const task=(queues.get(key)||Promise.resolve()).then(()=>execute(msg,lab,base)).catch(e=>({ok:false,motivo:e.message}));
    queues.set(key,task.then(()=>{}));return task;
  });
- const hudson=await ctx.newPage();allowed.add(hudson);
+ }
+ hudson=ctx.pages().find(p=>p.url()==='about:blank')||await ctx.newPage();allowed.add(hudson);
  await hudson.addInitScript(({bridge,web})=>{
    if(location.origin!==web||window.top!==window)return;
    window.chrome=window.chrome||{};
@@ -86,7 +97,10 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    if(document.documentElement)init();else document.addEventListener('DOMContentLoaded',init,{once:true});
  },{bridge,web:WEB});
  await hudson.goto(WEB);
- await require('./login.cjs')(ctx,logins,hudson);
+ await hudson.bringToFront();
+ })();try{await webOpening;}finally{webOpening=null;}
+ }
+ await require('./login.cjs')(bases,logins,openBase,openWeb);
  
- console.log('Hudson Agent aberto. Entre no Hudson e nas três janelas da iMile. Não use a extensão junto.');
+ console.log('Hudson Agent aberto. Escolha uma base para conectar.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
