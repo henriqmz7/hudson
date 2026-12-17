@@ -56,6 +56,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    throw Error('Não foi possível confirmar o idioma Português na iMile.');
  }
  const allowed=new Set();
+ const awbPorReferencia=new Map();
  async function selectBase(base){
  if(!bases.includes(base))throw Error('Base inválida');
  if(base!==selectedBase&&queues.size){await Promise.all([...queues.values()]);}
@@ -111,9 +112,11 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    const context=lab?ctx:contexts.get(base);
    const pageKey=prefix+(key==='cep'?(/^KW/i.test(msg.codigo)?'cep-referencia':'cep-awb'):key);
    const p=await getPage(pageKey,url,context,lab?null:base);
-   const payload=key==='cep'?{tipo:'consultarCep',codigo:msg.codigo}:key==='cadastro'?{tipo:'cadastrarMotorista',dados:msg.dados}:{tipo:'digitar',codigo:msg.codigo,etapa:key,entregador:msg.entregador,jaNaTela:true,origem:url};
+   const payload=key==='cep'?{tipo:'consultarCep',codigo:msg.codigo}:key==='cadastro'?{tipo:'cadastrarMotorista',dados:msg.dados}:{tipo:'digitar',codigo:msg.codigo,awb:awbPorReferencia.get(prefix+msg.codigo),etapa:key,entregador:msg.entregador,jaNaTela:true,origem:url};
    // Nunca reenviar automaticamente uma operação sem confirmação.
    const result=await p.evaluate(msg=>new Promise(resolve=>{const timer=setTimeout(()=>resolve({ok:false,motivo:'Sem confirmação. Confira a iMile antes de repetir.'}),120000);window.hudsonAgentListener(msg,{},r=>{clearTimeout(timer);resolve(r);});}),payload);
+   if(key==='cep' && /^KW/i.test(msg.codigo)){awbPorReferencia.delete(prefix+msg.codigo);if(result.ok && /^\d{10,20}$/.test(result.awb||''))awbPorReferencia.set(prefix+msg.codigo,result.awb);}
+   if(key==='expedicao')awbPorReferencia.delete(prefix+msg.codigo);
    if(key==='expedicao' && !result.ok){
      // Descartar somente a tela local, nunca repetir a operação incerta.
      // A próxima encomenda terá uma página limpa e motorista revalidado.
