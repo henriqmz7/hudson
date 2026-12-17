@@ -7,8 +7,8 @@ function protect(value,decrypt=false){
  const script=decrypt?'$s=[Console]::In.ReadToEnd(); $v=ConvertTo-SecureString $s; [Console]::Write([System.Net.NetworkCredential]::new("",$v).Password)':'$s=[Console]::In.ReadToEnd(); [Console]::Write((ConvertTo-SecureString $s -AsPlainText -Force | ConvertFrom-SecureString))';
  return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{input:value,encoding:'utf8',windowsHide:true,stdio:['pipe','pipe','pipe']});
 }
-module.exports=async function setup(ctx,logins){
- const panel=await ctx.newPage();
+module.exports=async function setup(ctx,logins,hudson){
+ const panel=process.versions.electron?await require('./native-panel.cjs')():await ctx.newPage();
  const bases=[...logins.keys()];
  const file=path.join(dir,'credentials.dpapi');
  let saved={};
@@ -70,7 +70,9 @@ module.exports=async function setup(ctx,logins){
    return 'Sessão aberta; confira a identidade da base.';
   }catch{return 'Verificação não confirmada. Confira a janela da iMile antes de tentar novamente.';}
  });
- await panel.setContent('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'"><title>Hudson Agent | Conexões</title><style>body{font:16px system-ui;background:#f1f5f9;color:#172b40;max-width:800px;margin:40px auto;padding:20px}section{background:white;border:1px solid #ccd5df;border-radius:12px;padding:20px;margin:15px 0}input,button{font:inherit;padding:10px;margin:6px;border:1px solid #aab6c4;border-radius:6px}button{background:#17334c;color:white}small{display:block}</style><h1>Hudson Agent</h1><p>Conexões independentes da iMile</p>'+bases.map(base=>'<section><h2>'+base+'</h2><form data-base="'+base+'"><input name="account" placeholder="Usuário" required autocomplete="off"><input name="password" type="password" placeholder="Senha" required autocomplete="off"><label><input type="checkbox" name="remember">Salvar neste Windows</label><button>Conectar</button><small role="status"></small><div><input name="otp" placeholder="Código de 6 dígitos" inputmode="numeric" maxlength="6" autocomplete="off"><button type="button" class="verify">Verificar código</button></div></form></section>').join('')+'<script>for(const f of document.forms){f.querySelector(".verify").onclick=async()=>{const b=f.querySelector(".verify"),s=f.querySelector("small");b.disabled=true;try{s.textContent=await window.verifyBase({base:f.dataset.base,code:f.otp.value});}catch{s.textContent="Falha na verificação";}finally{f.otp.value="";b.disabled=false;}};f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector("button"),s=f.querySelector("small");b.disabled=true;s.textContent="Conectando...";try{s.textContent=await window.configureBase({base:f.dataset.base,account:f.account.value,password:f.password.value,remember:f.remember.checked});}catch{s.textContent="Falha na conexão";}finally{f.password.value="";b.disabled=false;}};}</script>');
+ await panel.exposeBinding('openHudson',async ({page,frame})=>{if(page===panel&&frame===panel.mainFrame()&&frame.url()==='about:blank'&&!hudson.isClosed())await hudson.bringToFront();});
+ await panel.exposeBinding('startup',async ({page,frame},enabled)=>{if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||typeof enabled!=='boolean'||!process.versions.electron)return false;const {app}=require('electron');if(!app.isPackaged)return false;app.setLoginItemSettings({openAtLogin:enabled});return app.getLoginItemSettings().openAtLogin;});
+ await panel.setContent(require('./panel.cjs')(bases));
  await panel.bringToFront();
  for(const base of bases){if(saved[base]){const result=await connect(base,saved[base].account,saved[base].password);await panel.evaluate(({base,result})=>{document.querySelector('form[data-base="'+base+'"] small').textContent=result;},{base,result});}}
 };
