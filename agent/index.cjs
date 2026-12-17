@@ -90,6 +90,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
      });
    }
    if(p.url()!==url)await p.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
+   else if(key.endsWith(':cep'))await p.reload({waitUntil:'domcontentloaded',timeout:60000});
    await p.waitForLoadState('load',{timeout:60000});
    await p.waitForURL(url,{timeout:30000});
    if(p.url()!==url)throw Error('Entre na iMile e tente novamente.');
