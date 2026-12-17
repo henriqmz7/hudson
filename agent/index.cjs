@@ -19,7 +19,8 @@ const worker=source.slice(0,begin)+`  async function digitar(campo,codigo) {
 `+source.slice(end);
 const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.join(__dirname,'../extensao'),'hudson.js'),'utf8');
 (async()=>{
- let ctx, hudson, webOpening;
+ let ctx, hudson, webOpening, selectedBase='';
+ const {inspect}=require('./login.cjs');
  const bases=['Imperatriz','Balsas','Estreito'];
  const contexts=new Map(), queues=new Map();
  const pages=new Map(), logins=new Map();
@@ -37,12 +38,21 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    opening.set(base,task);try{return await task;}finally{opening.delete(base);}
  }
  const allowed=new Set();
- async function getPage(key,url,context){
+ async function selectBase(base){
+ if(!bases.includes(base))throw Error('Base inválida');
+ if(base!==selectedBase&&queues.size){await Promise.all([...queues.values()]);}
+ selectedBase=base;
+ if(hudson&&!hudson.isClosed())await hudson.evaluate(base=>{const el=document.querySelector('#hudson-agent-base');if(el)el.textContent='Base iMile: '+base;},base);
+ }
+ async function assertBase(p,base){const status=await inspect(p,base);if(status.state!=='ok')throw Error(status.label+' — operação bloqueada.');}
+
+ async function getPage(key,url,context,base){
    let p=pages.get(key);
    if(!p||p.isClosed()){
      p=await context.newPage();pages.set(key,p);
      await p.exposeBinding('hudsonNativeScan',async ({frame},codigo)=>{
        if(frame!==p.mainFrame()||p.url()!==url||!/^[A-Z0-9-]{6,40}$/.test(codigo))throw Error('Tela ou código inválido');
+       if(base)await assertBase(p,base);
        const field=p.locator('[data-hudson-agent-scan="1"]');
        if(await field.count()!==1)throw Error('Campo ambíguo');
        await field.fill(codigo,{timeout:5000});
@@ -53,6 +63,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    if(p.url()!==url)await p.goto(url,{waitUntil:'domcontentloaded'});
    if(p.url()!==url)throw Error('Entre na iMile e tente novamente.');
    await p.evaluate(()=>{if(!window.hudsonAgentListener){window.chrome=window.chrome||{};window.chrome.runtime={onMessage:{addListener:fn=>window.hudsonAgentListener=fn}};}});
+   if(base)await assertBase(p,base);
    await p.evaluate(worker);
    return p;
  }
@@ -61,8 +72,9 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    if(!Object.hasOwn(routes,key)||!['buscarCep','cadastrarMotorista','lancarNaImile'].includes(msg.tipo))throw Error('Operação ainda não migrada');
    if(lab&&(key==='cadastro'||!/^TEST-[A-Z0-9-]{1,30}$/.test(msg.codigo||'')))throw Error('Use códigos fictícios no laboratório');
    if(key!=='cadastro'&&!/^[A-Z0-9-]{6,40}$/.test(msg.codigo||''))throw Error('Código inválido');
+   if(!lab)await assertBase(logins.get(base),base);
    const url=(lab?LAB:IMILE)+routes[key];
-   const p=await getPage((lab?'lab:':base+':')+key,url,lab?ctx:contexts.get(base));
+   const p=await getPage((lab?'lab:':base+':')+key,url,lab?ctx:contexts.get(base),lab?null:base);
    const payload=key==='cep'?{tipo:'consultarCep',codigo:msg.codigo}:key==='cadastro'?{tipo:'cadastrarMotorista',dados:msg.dados}:{tipo:'digitar',codigo:msg.codigo,etapa:key,entregador:msg.entregador,jaNaTela:true,origem:url};
    // Nunca reenviar automaticamente uma operação sem confirmação.
    return p.evaluate(msg=>new Promise(resolve=>{const timer=setTimeout(()=>resolve({ok:false,motivo:'Sem confirmação. Confira a iMile antes de repetir.'}),120000);window.hudsonAgentListener(msg,{},r=>{clearTimeout(timer);resolve(r);});}),payload);
@@ -75,7 +87,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  await ctx.exposeBinding('hudsonAgentRequest',({page,frame},msg)=>{
    if(!allowed.has(page)||frame!==page.mainFrame()||new URL(frame.url()).origin!==WEB)return {ok:false,motivo:'Origem não autorizada'};
    const lab=new URL(frame.url()).pathname==='/teste-hudson.html';
-   const base=msg.base;
+   const base=selectedBase;
    if(!lab&&!contexts.has(base))return {ok:false,motivo:'Conecte a base selecionada no Hudson Agent antes de enviar.'};
    const key=lab?'lab':base;
    const task=(queues.get(key)||Promise.resolve()).then(()=>execute(msg,lab,base)).catch(e=>({ok:false,motivo:e.message}));
@@ -83,24 +95,23 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  });
  }
  hudson=ctx.pages().find(p=>p.url()==='about:blank')||await ctx.newPage();allowed.add(hudson);
- await hudson.addInitScript(({bridge,web})=>{
+ await hudson.addInitScript(({bridge,web,base})=>{
    if(location.origin!==web||window.top!==window)return;
    window.chrome=window.chrome||{};
-   window.chrome.runtime={id:'hudson-agent',getManifest:()=>({version:'4.3.0'}),sendMessage:(msg,cb)=>{const sel=document.querySelector('#hudson-agent-base');const base=sel?.value||'';if(base&&sel)sel.disabled=true;return window.hudsonAgentRequest({...msg,base}).then(cb,e=>cb({ok:false,motivo:e.message}));}};
+   window.chrome.runtime={id:'hudson-agent',getManifest:()=>({version:'4.3.0'}),sendMessage:(msg,cb)=>{return window.hudsonAgentRequest(msg).then(cb,e=>cb({ok:false,motivo:e.message}));}};
    const init=()=>{if(document.documentElement)(0,eval)(bridge);};
    document.addEventListener('DOMContentLoaded',()=>{
      const panel=document.createElement('label');panel.textContent='Base iMile: ';panel.style.cssText='position:fixed;bottom:12px;left:12px;z-index:2147483647;background:white;color:black;padding:10px;border:1px solid #777;border-radius:8px;font:14px system-ui';
-     const select=document.createElement('select');select.id='hudson-agent-base';
-     for(const name of ['', 'Imperatriz','Balsas','Estreito'])select.add(new Option(name||'Selecione a base',name));
-     panel.append(select);document.body.append(panel);
+     panel.id='hudson-agent-base';panel.textContent='Base iMile: '+(base||'Selecione no aplicativo');document.body.append(panel);
    },{once:true});
    if(document.documentElement)init();else document.addEventListener('DOMContentLoaded',init,{once:true});
- },{bridge,web:WEB});
+ },{bridge,web:WEB,base:selectedBase});
  await hudson.goto(WEB);
+ await hudson.evaluate(base=>{const el=document.querySelector('#hudson-agent-base');if(el)el.textContent='Base iMile: '+(base||'Selecione no aplicativo');},selectedBase);
  await hudson.bringToFront();
  })();try{await webOpening;}finally{webOpening=null;}
  }
- await require('./login.cjs')(bases,logins,openBase,openWeb);
+ await require('./login.cjs')(bases,logins,openBase,openWeb,selectBase);
  
  console.log('Hudson Agent aberto. Escolha uma base para conectar.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
