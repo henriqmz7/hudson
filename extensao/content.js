@@ -7,6 +7,7 @@
   const DICA = /bip|scan|leitur|etiqueta|rastrei|tracking|waybill|c[óo]digo|pedido|n[úu]mero|awb/i;
   const textoRotulo = (i) => { const f = i.closest('label, .el-form-item, .ant-form-item, [class*="form-item"]'); return f ? (f.innerText ?? f.textContent) : ''; };
   let ultimoFocado = null;
+  let ultimaSaidaConfirmada = null;
   const ehBuscaTopo = (i) => /^tracking/i.test(i.placeholder || '') || !!i.closest('header, .navbar, [class*="header"], [class*="Header"]');
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -150,7 +151,16 @@
     if(ofd===forcar)throw Error('Não foi possível distinguir os controles de saída.');
     if(!forcar.checked){forcar.click();await aguardar(()=>chave('Forçar atribuição')?.checked===true);}
     if(!ofd.checked){ofd.click();await aguardar(()=>chave('OFD automático')?.checked===true);}
-    const campo=await esperarCampo(30000,'expedicao');
+    let campo=await esperarCampo(30000,'expedicao');
+    // Limpar somente o código anterior cuja saída foi confirmada nesta página.
+    if(campo.value && campo.value===ultimaSaidaConfirmada && ![...document.querySelectorAll('[role="dialog"], [aria-modal="true"], .MuiDialog-root')].some(visivel)){
+      campo.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,'');
+      campo.dispatchEvent(new Event('input',{bubbles:true}));
+      campo.dispatchEvent(new Event('change',{bubbles:true}));
+      await espera(150);
+      campo=await esperarCampo(30000,'expedicao');
+    }
     if(!ehCampoTexto(campo)||campo.value||!selecionado()||chave('OFD automático')?.checked!==true||chave('Forçar atribuição')?.checked!==true)throw Error('A saída não está pronta para receber a encomenda.');
     return campo;
   }
@@ -360,6 +370,7 @@
       const monitor=new MutationObserver(observar);
       monitor.observe(document.body,{subtree:true,childList:true,characterData:true});
       try {
+        if(msg.etapa==='expedicao') ultimaSaidaConfirmada=null;
         await digitar(campo,msg.codigo);
         conferirLinha();
         observar(monitor.takeRecords());
@@ -369,6 +380,7 @@
       const url=location.href===rota?rota:'';
       const resposta=[...novas].join(' | ').slice(0,300);
       const ok=/sucesso|success|realizad[oa]|registrad[oa]/i.test(resposta) && !/erro|falh|invalid|inválid|não|fora da|fail|unsuccess|sem sucesso/i.test(resposta);
+      if(ok && url && msg.etapa==='expedicao') ultimaSaidaConfirmada=msg.codigo;
       responder({ ok, resposta, motivo:ok?'':resposta||'Sem confirmação da iMile. Confira antes de repetir.', url });
     })().catch(e=>responder({ok:false,motivo:e.message||"Sem confirmação. Confira antes de repetir."}));
     return true;
