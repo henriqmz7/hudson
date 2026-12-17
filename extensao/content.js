@@ -147,10 +147,11 @@
     };
     const ofd=await aguardar(()=>chave('OFD automático'));
     const forcar=await aguardar(()=>chave('Forçar atribuição'));
-    if(ofd===forcar||forcar.checked)throw Error('Desative Forçar atribuição antes de enviar.');
+    if(ofd===forcar)throw Error('Não foi possível distinguir os controles de saída.');
+    if(!forcar.checked){forcar.click();await aguardar(()=>chave('Forçar atribuição')?.checked===true);}
     if(!ofd.checked){ofd.click();await aguardar(()=>chave('OFD automático')?.checked===true);}
     const campo=await esperarCampo(30000,'expedicao');
-    if(!ehCampoTexto(campo)||campo.value||!selecionado()||chave('OFD automático')?.checked!==true||chave('Forçar atribuição')?.checked!==false)throw Error('A saída não está pronta para receber a encomenda.');
+    if(!ehCampoTexto(campo)||campo.value||!selecionado()||chave('OFD automático')?.checked!==true||chave('Forçar atribuição')?.checked!==true)throw Error('A saída não está pronta para receber a encomenda.');
     return campo;
   }
 
