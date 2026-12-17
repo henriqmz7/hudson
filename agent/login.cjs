@@ -48,12 +48,12 @@ module.exports=async function setup(ctx,logins){
   try{
    if(!p||p.isClosed()||new URL(p.url()).origin!=='https://ds-login.imile.com')return 'Tela de verificação indisponível.';
    if(!await p.getByText('Email Verification',{exact:true}).isVisible())return 'Abra a verificação na iMile.';
-   const fields=p.locator('input:visible').filter({hasNot:p.locator('input')});
-   const candidates=await fields.evaluateAll(es=>es.map((e,i)=>({i,max:e.maxLength,type:e.type})).filter(e=>e.max===1&&['text','tel','number','password'].includes(e.type)));
-   if(candidates.length!==6){await p.bringToFront();return 'Campos não identificados com segurança. Digite o código na janela da iMile.';}
+   const fields=p.locator('input.MuiInputBase-input.MuiOutlinedInput-input[type="text"][autocomplete="off"]:visible');
+   if(await fields.count()!==6){await p.bringToFront();return 'Não encontrei exatamente seis campos de verificação. Digite o código na janela da iMile.';}
    for(let i=0;i<6;i++){
-    if(new URL(p.url()).origin!=='https://ds-login.imile.com')break;
-    await fields.nth(candidates[i].i).fill(data.code[i],{timeout:3000});
+    if(new URL(p.url()).origin!=='https://ds-login.imile.com')throw Error('Tela alterada');
+    if(!await p.getByText('Email Verification',{exact:true}).isVisible()||await fields.count()!==6)throw Error('Verificação alterada');
+    await fields.nth(i).fill(data.code[i],{timeout:3000});
    }
    await p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:15000});
    return 'Sessão aberta; confira a identidade da base.';
