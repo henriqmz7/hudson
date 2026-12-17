@@ -263,12 +263,13 @@
     const botao = [...document.querySelectorAll('button')].find(b=>visivel(b)&&/^(pesquisar|buscar|consultar|search|query)$/.test(norm(b.innerText)));
     if (botao && !document.body.innerText.includes(codigo)) botao.click();
     campo.blur();
-    let abriuInfo = false;
+    let abriuInfo = false, awb = null;
     while (Date.now() < limite) {
       // Aceitar somente campos do destinatário no resultado da AWB consultada.
       const texto = document.body.innerText ?? document.body.textContent;
       if (texto.split(/[^A-Za-z0-9-]+/).filter(v=>v===codigo).length >= (abriuInfo ? 1 : 2)) {
         if (!abriuInfo) {
+          awb = valorDoCampo(/^awb$/,v=>/^\d{10,20}$/.test(v)) || null;
           // em "Detalhes do Pedido", o endereço fica na aba "Informação do Cliente"
           const alvoInfo = [...document.querySelectorAll('[role="tab"], .el-tabs__item, .ant-tabs-tab, button, li, span, div')]
             .filter((e) => e.childElementCount <= 2 && visivel(e))
@@ -279,7 +280,7 @@
         }
         const cep = valorDoCampo(/^(?:receiving|receiver|consignee|recipient|delivery) (?:zip|postal)(?: code)?$|^(?:cep|codigo postal) (?:do destinatario|de destino|de entrega|de recebimento|do recebedor|de recepcao)$/,v=>/^\d{5}-?\d{3}$/.test(v));
         const cidade = valorDoCampo(/^(?:(?:receiving|receiver|consignee|recipient|delivery) city|cidade (?:do destinatario|de destino|de entrega|de recebimento|do recebedor))$/,v=>/^[\p{L} .'-]{2,55}$/u.test(v));
-        if (cep) return {ok:true,cep:soDig(cep),cidade:cidade||null,via:'tela'};
+        if (cep) return {ok:true,cep:soDig(cep),cidade:cidade||null,awb,via:'tela'};
       }
       await esperarMudanca(700);
     }
@@ -368,7 +369,7 @@
       const awbsAntes=new Set(kwai?resultados():[]);
       const conferirLinha=()=>{
         if(location.href!==rota)return;
-        if(['recebimento','expedicao'].includes(msg.etapa) && linhasCodigo(msg.codigo).some(e=>sucessoLinha(e)&&(!linhasAntes.has(e)||linhasAntes.get(e)!==e.innerText))) novas.add('Sucesso: '+msg.codigo);
+        if(['recebimento','expedicao'].includes(msg.etapa) && [...linhasCodigo(msg.codigo),...(msg.awb?linhasCodigo(msg.awb):[])].some(e=>sucessoLinha(e)&&(!linhasAntes.has(e)||linhasAntes.get(e)!==e.innerText))) novas.add('Sucesso: '+msg.codigo);
         if(kwai && campoEtapa(msg.etapa)?.value===msg.codigo){
           const novos=resultados().filter(awb=>!awbsAntes.has(awb));
           if(novos.length===1) novas.add('Sucesso: '+msg.codigo+' / AWB '+novos[0]);
