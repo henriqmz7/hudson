@@ -30,12 +30,30 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    if(opening.has(base))return opening.get(base);
    const task=(async()=>{
      let c=contexts.get(base);
-     if(!c){c=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','bases',base),{headless:false});contexts.set(base,c);c.on('close',()=>{contexts.delete(base);logins.delete(base);});}
+     if(!c){c=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','bases',base),{headless:false,locale:'pt-BR'});contexts.set(base,c);c.on('close',()=>{contexts.delete(base);logins.delete(base);});}
      let p=logins.get(base);
      if(!p||p.isClosed()){p=c.pages().find(x=>x.url()==='about:blank')||await c.newPage();logins.set(base,p);await p.goto(IMILE,{waitUntil:'domcontentloaded'});}
-     await p.bringToFront();return p;
+     await p.bringToFront();if(new URL(p.url()).origin===new URL(IMILE).origin)await ensurePortuguese(p).catch(()=>{});return p;
    })();
    opening.set(base,task);try{return await task;}finally{opening.delete(base);}
+ }
+ async function ensurePortuguese(p){
+   const pt=p.getByText(/^Português(?:\s*\(Brasil\))?$/i).filter({visible:true});
+   const other=p.getByText(/^(English|Español|Spanish|中文|简体中文|Chinese)$/i).filter({visible:true});
+   const deadline=Date.now()+30000;
+   while(Date.now()<deadline){
+     if(await pt.count()===1)return;
+     if(await other.count()===1){
+       await other.click({timeout:5000});
+       await pt.waitFor({state:'visible',timeout:10000});
+       await pt.click({timeout:5000});
+       await p.waitForLoadState('domcontentloaded');
+       await pt.waitFor({state:'visible',timeout:15000});
+       return;
+     }
+     await new Promise(r=>setTimeout(r,350));
+   }
+   throw Error('Não foi possível confirmar o idioma Português na iMile.');
  }
  const allowed=new Set();
  async function selectBase(base){
@@ -76,7 +94,8 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    await p.waitForURL(url,{timeout:30000});
    if(p.url()!==url)throw Error('Entre na iMile e tente novamente.');
    await p.evaluate(()=>{if(!window.hudsonAgentListener){window.chrome=window.chrome||{};window.chrome.runtime={onMessage:{addListener:fn=>window.hudsonAgentListener=fn}};}});
-   if(base)await assertBase(p,base,45000);
+   if(base){await assertBase(p,base,45000);await ensurePortuguese(p);await p.waitForURL(url,{timeout:30000});await assertBase(p,base,30000);}
+   await p.evaluate(()=>{if(!window.hudsonAgentListener){window.chrome=window.chrome||{};window.chrome.runtime={onMessage:{addListener:fn=>window.hudsonAgentListener=fn}};}});
    await p.evaluate(worker);
    return p;
  }
