@@ -7,6 +7,17 @@ function protect(value,decrypt=false){
  const script=decrypt?'$s=[Console]::In.ReadToEnd(); $v=ConvertTo-SecureString $s; [Console]::Write([System.Net.NetworkCredential]::new("",$v).Password)':'$s=[Console]::In.ReadToEnd(); [Console]::Write((ConvertTo-SecureString $s -AsPlainText -Force | ConvertFrom-SecureString))';
  return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{input:value,encoding:'utf8',windowsHide:true,stdio:['pipe','pipe','pipe']});
 }
+const expected={Imperatriz:'DS IMT'};
+async function inspect(p,base){
+ if(!p||p.isClosed())return {state:'closed',label:'Desconectado'};
+ if(new URL(p.url()).origin!=='https://ds.imile.com')return {state:'login',label:'Aguardando login'};
+ const labels=await p.getByText(/^DS\s+[A-Z0-9-]+\s*\|\s*BRA$/i).allTextContents();
+ const unique=[...new Set(labels.map(x=>x.trim().replace(/\s+/g,' ')))];
+ if(unique.length!==1)return {state:'pending',label:'Verificando sessão'};
+ const station=unique[0].split('|')[0].trim().toUpperCase();
+ if(!expected[base])return {state:'unknown',label:'Base não validada: '+station};
+ return station===expected[base]?{state:'ok',label:'Conectado · '+station}:{state:'wrong',label:'Base incorreta · '+station};
+}
 module.exports=async function setup(bases,logins,openBase,openWeb){
  const panel=await require('./native-panel.cjs')();
  const file=path.join(dir,'credentials.dpapi');
@@ -14,7 +25,7 @@ module.exports=async function setup(bases,logins,openBase,openWeb){
  try{saved=JSON.parse(protect(fs.readFileSync(file,'utf8'),true));}catch{}
  async function connect(base,account,password){
   let p;try{p=await openBase(base);}catch{return 'Não foi possível abrir a base.';}
-  if(new URL(p.url()).origin==='https://ds.imile.com')return 'Sessão aberta; confira a identidade da base na iMile.';
+  if(new URL(p.url()).origin==='https://ds.imile.com')return (await inspect(p,base)).label;
   if(new URL(p.url()).origin!=='https://ds-login.imile.com')return 'Abra a tela oficial de login.';
   const user=p.getByPlaceholder('Please enter username',{exact:true});
   const pass=p.getByPlaceholder('Please enter password',{exact:true});
@@ -27,12 +38,12 @@ module.exports=async function setup(bases,logins,openBase,openWeb){
    await button.click({timeout:10000});
    await Promise.race([p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:20000}),p.getByText('Email Verification',{exact:true}).waitFor({timeout:20000})]);
    if(new URL(p.url()).origin==='https://ds-login.imile.com')return '2FA: Código enviado ao e-mail. Digite os seis números abaixo.';
-   return 'Sessão aberta; confira a identidade da base.';
+   return (await inspect(p,base)).label;
   }catch{return 'Login não confirmado. Confira a janela, CAPTCHA ou autenticação adicional.';}
  }
  await panel.exposeBinding('selectBase',async ({page,frame},base)=>{
  if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(base))return 'Base inválida.';
- try{const p=await openBase(base);return new URL(p.url()).origin==='https://ds.imile.com'?'Sessão aberta; confira a identidade da base.':'Faça login na iMile ou preencha os campos abaixo.';}catch{return 'Não foi possível abrir a base.';}
+ try{const p=await openBase(base);return (await inspect(p,base)).label;}catch{return 'Não foi possível abrir a base.';}
  });
  await panel.exposeBinding('configureBase',async ({page,frame},data)=>{
   if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(data.base))return 'Origem inválida.';
@@ -71,11 +82,17 @@ module.exports=async function setup(bases,logins,openBase,openWeb){
     await field.press(data.code[i],{timeout:3000});
    }
    await p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:15000});
-   return 'Sessão aberta; confira a identidade da base.';
+   return (await inspect(p,data.base)).label;
   }catch{return 'Verificação não confirmada. Confira a janela da iMile antes de tentar novamente.';}
  });
  await panel.exposeBinding('openHudson',async ({page,frame})=>{if(page===panel&&frame===panel.mainFrame()&&frame.url()==='about:blank')await openWeb();});
  await panel.exposeBinding('startup',async ({page,frame},enabled)=>{if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||typeof enabled!=='boolean'||!process.versions.electron)return false;const {app}=require('electron');if(!app.isPackaged)return false;app.setLoginItemSettings({openAtLogin:enabled});return app.getLoginItemSettings().openAtLogin;});
  await panel.setContent(require('./panel.cjs')(bases));
  await panel.bringToFront();
+ let checking=false;
+ const timer=setInterval(async()=>{
+ if(checking)return;checking=true;
+ try{for(const base of bases){const p=logins.get(base);if(!p)continue;const status=await inspect(p,base).catch(()=>({state:'pending',label:'Verificando sessão'}));await panel.evaluate(({base,status})=>{const section=document.querySelector('section[data-section="'+base+'"]');const badge=section.querySelector('.status');badge.textContent=status.label;badge.style.color=status.state==='ok'?'#16803d':status.state==='wrong'?'#b42318':'';for(const el of section.querySelectorAll('form > input, form > label, form > button, .otp'))el.hidden=status.state==='ok';},{base,status});}}catch{}finally{checking=false;}
+ },1500);timer.unref();
+
 };
