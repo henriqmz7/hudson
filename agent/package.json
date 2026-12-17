@@ -1,0 +1,11 @@
+{
+  "name": "hudson-agent",
+  "version": "4.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node index.cjs"
+  },
+  "dependencies": {
+    "playwright": "^1.51.1"
+  }
+}
