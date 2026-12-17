@@ -1,11 +1,54 @@
 {
   "name": "hudson-agent",
-  "version": "4.0.0",
+  "version": "4.2.0",
   "private": true,
   "scripts": {
-    "start": "node index.cjs"
+    "start": "node index.cjs",
+    "desktop": "electron .",
+    "prepare:browser": "node prepare-browser.cjs",
+    "dist": "npm run prepare:browser && electron-builder --win nsis --x64"
   },
   "dependencies": {
     "playwright": "^1.51.1"
+  },
+  "main": "desktop.cjs",
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "br.com.hudson.agent",
+    "productName": "Hudson Agent",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "*.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../extensao",
+        "to": "extensao",
+        "filter": [
+          "content.js",
+          "hudson.js"
+        ]
+      },
+      {
+        "from": "browser-runtime",
+        "to": "browser-runtime"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "artifactName": "HudsonSetup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
   }
 }
