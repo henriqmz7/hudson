@@ -113,7 +113,14 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    const p=await getPage(pageKey,url,context,lab?null:base);
    const payload=key==='cep'?{tipo:'consultarCep',codigo:msg.codigo}:key==='cadastro'?{tipo:'cadastrarMotorista',dados:msg.dados}:{tipo:'digitar',codigo:msg.codigo,etapa:key,entregador:msg.entregador,jaNaTela:true,origem:url};
    // Nunca reenviar automaticamente uma operação sem confirmação.
-   return p.evaluate(msg=>new Promise(resolve=>{const timer=setTimeout(()=>resolve({ok:false,motivo:'Sem confirmação. Confira a iMile antes de repetir.'}),120000);window.hudsonAgentListener(msg,{},r=>{clearTimeout(timer);resolve(r);});}),payload);
+   const result=await p.evaluate(msg=>new Promise(resolve=>{const timer=setTimeout(()=>resolve({ok:false,motivo:'Sem confirmação. Confira a iMile antes de repetir.'}),120000);window.hudsonAgentListener(msg,{},r=>{clearTimeout(timer);resolve(r);});}),payload);
+   if(key==='expedicao' && !result.ok){
+     // Descartar somente a tela local, nunca repetir a operação incerta.
+     // A próxima encomenda terá uma página limpa e motorista revalidado.
+     pages.delete(pageKey);
+     await p.close().catch(()=>{});
+   }
+   return result;
  }
  async function openWeb(){
  if(webOpening)return webOpening;
