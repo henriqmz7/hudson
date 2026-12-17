@@ -27,7 +27,8 @@ module.exports=async function setup(ctx,logins){
    await user.fill(account);await pass.fill(password);
    if(new URL(p.url()).origin!=='https://ds-login.imile.com')throw Error();
    await button.click({timeout:10000});
-   await p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:20000});
+   await Promise.race([p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:20000}),p.getByText('Email Verification',{exact:true}).waitFor({timeout:20000})]);
+   if(new URL(p.url()).origin==='https://ds-login.imile.com')return '2FA: Código enviado ao e-mail. Digite os seis números abaixo.';
    return 'Sessão aberta; confira a identidade da base.';
   }catch{return 'Login não confirmado. Confira a janela, CAPTCHA ou autenticação adicional.';}
  }
@@ -41,7 +42,24 @@ module.exports=async function setup(ctx,logins){
   }catch{return 'Não foi possível proteger as credenciais no Windows.';}
   return connect(base,account,password);
  });
- await panel.setContent('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'"><title>Hudson Agent | Conexões</title><style>body{font:16px system-ui;background:#f1f5f9;color:#172b40;max-width:800px;margin:40px auto;padding:20px}section{background:white;border:1px solid #ccd5df;border-radius:12px;padding:20px;margin:15px 0}input,button{font:inherit;padding:10px;margin:6px;border:1px solid #aab6c4;border-radius:6px}button{background:#17334c;color:white}small{display:block}</style><h1>Hudson Agent</h1><p>Conexões independentes da iMile</p>'+bases.map(base=>'<section><h2>'+base+'</h2><form data-base="'+base+'"><input name="account" placeholder="Usuário" required autocomplete="off"><input name="password" type="password" placeholder="Senha" required autocomplete="off"><label><input type="checkbox" name="remember">Salvar neste Windows</label><button>Conectar</button><small role="status"></small></form></section>').join('')+'<script>for(const f of document.forms)f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector("button"),s=f.querySelector("small");b.disabled=true;s.textContent="Conectando...";try{s.textContent=await window.configureBase({base:f.dataset.base,account:f.account.value,password:f.password.value,remember:f.remember.checked});}catch{s.textContent="Falha na conexão";}finally{f.password.value="";b.disabled=false;}};</script>');
+ await panel.exposeBinding('verifyBase',async ({page,frame},data)=>{
+  if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(data.base)||typeof data.code!=='string'||!/^\d{6}$/.test(data.code))return 'Código inválido.';
+  const p=logins.get(data.base);
+  try{
+   if(!p||p.isClosed()||new URL(p.url()).origin!=='https://ds-login.imile.com')return 'Tela de verificação indisponível.';
+   if(!await p.getByText('Email Verification',{exact:true}).isVisible())return 'Abra a verificação na iMile.';
+   const fields=p.locator('input:visible').filter({hasNot:p.locator('input')});
+   const candidates=await fields.evaluateAll(es=>es.map((e,i)=>({i,max:e.maxLength,type:e.type})).filter(e=>e.max===1&&['text','tel','number','password'].includes(e.type)));
+   if(candidates.length!==6){await p.bringToFront();return 'Campos não identificados com segurança. Digite o código na janela da iMile.';}
+   for(let i=0;i<6;i++){
+    if(new URL(p.url()).origin!=='https://ds-login.imile.com')break;
+    await fields.nth(candidates[i].i).fill(data.code[i],{timeout:3000});
+   }
+   await p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:15000});
+   return 'Sessão aberta; confira a identidade da base.';
+  }catch{return 'Verificação não confirmada. Confira a janela da iMile antes de tentar novamente.';}
+ });
+ await panel.setContent('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'"><title>Hudson Agent | Conexões</title><style>body{font:16px system-ui;background:#f1f5f9;color:#172b40;max-width:800px;margin:40px auto;padding:20px}section{background:white;border:1px solid #ccd5df;border-radius:12px;padding:20px;margin:15px 0}input,button{font:inherit;padding:10px;margin:6px;border:1px solid #aab6c4;border-radius:6px}button{background:#17334c;color:white}small{display:block}</style><h1>Hudson Agent</h1><p>Conexões independentes da iMile</p>'+bases.map(base=>'<section><h2>'+base+'</h2><form data-base="'+base+'"><input name="account" placeholder="Usuário" required autocomplete="off"><input name="password" type="password" placeholder="Senha" required autocomplete="off"><label><input type="checkbox" name="remember">Salvar neste Windows</label><button>Conectar</button><small role="status"></small><div><input name="otp" placeholder="Código de 6 dígitos" inputmode="numeric" maxlength="6" autocomplete="off"><button type="button" class="verify">Verificar código</button></div></form></section>').join('')+'<script>for(const f of document.forms){f.querySelector(".verify").onclick=async()=>{const b=f.querySelector(".verify"),s=f.querySelector("small");b.disabled=true;try{s.textContent=await window.verifyBase({base:f.dataset.base,code:f.otp.value});}catch{s.textContent="Falha na verificação";}finally{f.otp.value="";b.disabled=false;}};f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector("button"),s=f.querySelector("small");b.disabled=true;s.textContent="Conectando...";try{s.textContent=await window.configureBase({base:f.dataset.base,account:f.account.value,password:f.password.value,remember:f.remember.checked});}catch{s.textContent="Falha na conexão";}finally{f.password.value="";b.disabled=false;}};}</script>');
  await panel.bringToFront();
  for(const base of bases){if(saved[base]){const result=await connect(base,saved[base].account,saved[base].password);await panel.evaluate(({base,result})=>{document.querySelector('form[data-base="'+base+'"] small').textContent=result;},{base,result});}}
 };
