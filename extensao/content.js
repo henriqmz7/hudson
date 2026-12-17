@@ -232,24 +232,26 @@
       while(Date.now()<limite && basic.getAttribute('aria-selected')!=='true') await esperarMudanca(200);
       if(basic.getAttribute('aria-selected')!=='true')return {ok:false,motivo:'Não foi possível abrir os dados da AWB para conferir a consulta.'};
     }
-    let campo, modo;
+    const referencia = /^KW[A-Z0-9]+$/i.test(codigo);
+    const rotuloModo = referencia ? /^(numero de referencia|reference number|reference no\.?|by reference no\.?)$/ : /^(awb|by waybill no\.?|por numero da awb)$/;
+    let campo, modo, modoClicado=false;
     while (Date.now() < limite) {
       // O painel azul também tem "header" no nome. Excluir apenas a busca global.
       modo = [...document.querySelectorAll('button,li,span,div,p,label,a,[role=tab]')]
-        .find(x=>visivel(x) && /^(awb|by waybill no\.?|por numero da awb)$/.test(norm(x.innerText)) && !x.closest('nav,aside'));
+        .find(x=>visivel(x) && rotuloModo.test(norm(x.innerText)) && !x.closest('nav,aside'));
       if (modo) {
+        if(!modoClicado){modo.click();modoClicado=true;await espera(250);continue;}
         const rect = modo.getBoundingClientRect();
         campo = [...document.querySelectorAll('input,textarea')].filter(x=>{
           const r=x.getBoundingClientRect();
-          return visivel(x) && !x.disabled && !x.readOnly && /^(text|search|textarea|tel|number)$/.test(x.type)
+          return visivel(x) && !x.disabled && !x.readOnly && (referencia ? /^(text|search|textarea|tel)$/ : /^(text|search|textarea|tel|number)$/).test(x.type)
             && !/^tracking|^rastrear/i.test(x.placeholder) && r.top>=rect.top-5 && r.top<rect.bottom+180;
         }).sort((a,b)=>b.offsetWidth-a.offsetWidth)[0];
         if(campo) break;
       }
       await esperarMudanca(350);
     }
-    if (!campo) return {ok:false,motivo:modo?'Campo de pesquisa da AWB não localizado':'Aba AWB / By Waybill No. não localizada'};
-    modo.click();
+    if (!campo) return {ok:false,motivo:modo?'Campo de pesquisa não localizado':referencia?'Aba Número de Referência não localizada':'Aba AWB não localizada'};
     if (!campo.isConnected) return {ok:false,motivo:'A tela mudou. Repita a consulta.'};
     campo.focus();
     const proto = campo.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
