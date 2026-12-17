@@ -44,7 +44,17 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  selectedBase=base;
  if(hudson&&!hudson.isClosed())await hudson.evaluate(base=>{const el=document.querySelector('#hudson-agent-base');if(el)el.textContent='Base iMile: '+base;},base);
  }
- async function assertBase(p,base){const status=await inspect(p,base);if(status.state!=='ok')throw Error(status.label+' — operação bloqueada.');}
+ async function assertBase(p,base,wait=0){
+ const deadline=Date.now()+wait;
+ let status;
+ do{
+   status=await inspect(p,base);
+   if(status.state==='ok')return;
+   if(status.state!=='pending'||Date.now()>=deadline)break;
+   await new Promise(r=>setTimeout(r,350));
+ }while(true);
+ throw Error(status.label+' — operação bloqueada.');
+ }
 
  async function getPage(key,url,context,base){
    let p=pages.get(key);
@@ -54,16 +64,19 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
        if(frame!==p.mainFrame()||p.url()!==url||!/^[A-Z0-9-]{6,40}$/.test(codigo))throw Error('Tela ou código inválido');
        if(base)await assertBase(p,base);
        const field=p.locator('[data-hudson-agent-scan="1"]');
+       await field.waitFor({state:'visible',timeout:30000});
        if(await field.count()!==1)throw Error('Campo ambíguo');
-       await field.fill(codigo,{timeout:5000});
+       await field.fill(codigo,{timeout:30000});
        if(await field.inputValue()!==codigo||p.url()!==url)throw Error('Campo alterado');
        await field.press('Enter',{timeout:5000});
      });
    }
-   if(p.url()!==url)await p.goto(url,{waitUntil:'domcontentloaded'});
+   if(p.url()!==url)await p.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
+   await p.waitForLoadState('load',{timeout:60000});
+   await p.waitForURL(url,{timeout:30000});
    if(p.url()!==url)throw Error('Entre na iMile e tente novamente.');
    await p.evaluate(()=>{if(!window.hudsonAgentListener){window.chrome=window.chrome||{};window.chrome.runtime={onMessage:{addListener:fn=>window.hudsonAgentListener=fn}};}});
-   if(base)await assertBase(p,base);
+   if(base)await assertBase(p,base,45000);
    await p.evaluate(worker);
    return p;
  }
@@ -72,7 +85,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    if(!Object.hasOwn(routes,key)||!['buscarCep','cadastrarMotorista','lancarNaImile'].includes(msg.tipo))throw Error('Operação ainda não migrada');
    if(lab&&(key==='cadastro'||!/^TEST-[A-Z0-9-]{1,30}$/.test(msg.codigo||'')))throw Error('Use códigos fictícios no laboratório');
    if(key!=='cadastro'&&!/^[A-Z0-9-]{6,40}$/.test(msg.codigo||''))throw Error('Código inválido');
-   if(!lab)await assertBase(logins.get(base),base);
+   if(!lab)await assertBase(logins.get(base),base,30000);
    const url=(lab?LAB:IMILE)+routes[key];
    const p=await getPage((lab?'lab:':base+':')+key,url,lab?ctx:contexts.get(base),lab?null:base);
    const payload=key==='cep'?{tipo:'consultarCep',codigo:msg.codigo}:key==='cadastro'?{tipo:'cadastrarMotorista',dados:msg.dados}:{tipo:'digitar',codigo:msg.codigo,etapa:key,entregador:msg.entregador,jaNaTela:true,origem:url};
