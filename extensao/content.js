@@ -115,21 +115,34 @@
     const aguardar=async fn=>{const fim=Date.now()+30000;while(Date.now()<fim){const v=fn();if(v)return v;await espera(200);}throw Error('Não foi possível confirmar o entregador ou o OFD automático.');};
     const contem=el=>el && (el.innerText||'').toUpperCase().split(/[^A-Z0-9]+/).includes(codigo);
     const unico=xs=>xs.length===1?xs[0]:null;
-    const raiz=()=>unico([...document.querySelectorAll('div[name="daCode"]')].filter(visivel));
+    const raiz=()=>{
+      const direto=unico([...document.querySelectorAll('div[name="daCode"]')].filter(visivel));
+      if(direto)return direto;
+      const labels=[...document.querySelectorAll('div,label,span')].filter(e=>visivel(e)&&/^(receiving and dispatching personnel|pessoal de recebimento e expedicao)\s*\*?$/.test(norm(e.innerText))&&!Array.from(e.children).some(c=>/receiving and dispatching personnel/.test(norm(c.innerText))));
+      const label=unico(labels);
+      if(!label)return null;
+      for(let el=label.parentElement,n=0;el&&n<5;el=el.parentElement,n++){
+        const candidates=[...el.querySelectorAll('[role="combobox"],div[name="daCode"],.MuiSelect-select')].filter(e=>visivel(e)&&!e.closest('[role="listbox"]'));
+        const outer=candidates.filter(e=>!candidates.some(other=>other!==e&&other.contains(e)));
+        if(outer.length===1)return outer[0];
+        if(outer.length>1)return null;
+      }
+      return null;
+    };
     const selecionado=()=>contem(raiz());
     const campoMotorista=await aguardar(()=>{if(fecharAvisoImpressora())return null;return raiz();});
     if(!selecionado()){
       campoMotorista.click();
-      const busca=await aguardar(()=>unico([...document.querySelectorAll('input.MuiInputBase-inputAdornedStart')].filter(i=>visivel(i)&&ehCampoTexto(i)&&i.placeholder==='Por favor, insira...'&&i.name!=='scanNumber')));
+      const busca=await aguardar(()=>unico([...document.querySelectorAll('input.MuiInputBase-inputAdornedStart')].filter(i=>visivel(i)&&ehCampoTexto(i)&&/^(por favor,? insira|please enter|please input|search|pesquisar)/i.test(i.placeholder||'')&&i.name!=='scanNumber')));
       busca.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(busca,codigo);
       busca.dispatchEvent(new Event('input',{bubbles:true}));
-      const opcao=await aguardar(()=>unico([...document.querySelectorAll('.ImileMenuItem-primary')].filter(e=>visivel(e)&&contem(e))));
+      const opcao=await aguardar(()=>{const xs=[...document.querySelectorAll('.ImileMenuItem-primary, [role="option"]')].filter(e=>visivel(e)&&contem(e));return unico(xs.filter(e=>!xs.some(other=>other!==e&&other.contains(e))));});
       opcao.click();
       await aguardar(selecionado);
     }
     const chave=rotulo=>{
-      const label=unico([...document.querySelectorAll('[aria-label]')].filter(e=>visivel(e)&&e.getAttribute('aria-label')===rotulo));
+      const label=unico([...document.querySelectorAll('[aria-label]')].filter(e=>visivel(e)&&(rotulo==='OFD automático'?/^(ofd automatico|automatic ofd|auto ofd|ofd automatically)$/i:/^(forcar atribuicao|force assignment|force assign)$/i).test(norm(e.getAttribute('aria-label')))));
       return label&&unico([...label.parentElement.querySelectorAll('input.MuiSwitch-input[type="checkbox"]')].filter(visivel));
     };
     const ofd=await aguardar(()=>chave('OFD automático'));
