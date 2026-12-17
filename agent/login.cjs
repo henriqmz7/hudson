@@ -30,6 +30,10 @@ module.exports=async function setup(bases,logins,openBase,openWeb){
    return 'Sessão aberta; confira a identidade da base.';
   }catch{return 'Login não confirmado. Confira a janela, CAPTCHA ou autenticação adicional.';}
  }
+ await panel.exposeBinding('selectBase',async ({page,frame},base)=>{
+ if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(base))return 'Base inválida.';
+ try{const p=await openBase(base);return new URL(p.url()).origin==='https://ds.imile.com'?'Sessão aberta; confira a identidade da base.':'Faça login na iMile ou preencha os campos abaixo.';}catch{return 'Não foi possível abrir a base.';}
+ });
  await panel.exposeBinding('configureBase',async ({page,frame},data)=>{
   if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(data.base))return 'Origem inválida.';
   const {base,account,password,remember}=data;
