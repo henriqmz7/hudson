@@ -7,7 +7,7 @@ const WEB='https://hudson-bipagem.vercel.app';
 const IMILE='https://ds.imile.com/';
 const LAB=WEB+'/imile-teste.html';
 const routes={saca:'#/DSOperation/OperationManagement/dsOffloadingScan',recebimento:'#/DSOperation/OperationManagement/arrivalScan',expedicao:'#/DSOperation/DispatchManagement/assignDA',cep:'#/DSOperation/WaybillManagement/dsTrackQuery',cadastro:'#/BasicInfo/DSAuthorityManagement/DriverManageCenter'};
-const source=fs.readFileSync(path.join(__dirname,'../extensao/content.js'),'utf8');
+const source=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.join(__dirname,'../extensao'),'content.js'),'utf8');
 const begin=source.indexOf('  async function digitar(campo, codigo) {');
 const end=source.indexOf('\n  // mensagens',begin);
 if(begin<0||end<0)throw Error('Adaptador incompatível com content.js');
@@ -17,7 +17,7 @@ const worker=source.slice(0,begin)+`  async function digitar(campo,codigo) {
     finally { campo.removeAttribute('data-hudson-agent-scan'); }
   }
 `+source.slice(end);
-const bridge=fs.readFileSync(path.join(__dirname,'../extensao/hudson.js'),'utf8');
+const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.join(__dirname,'../extensao'),'hudson.js'),'utf8');
 (async()=>{
  const ctx=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','profile'),{headless:false});
  const bases=['Imperatriz','Balsas','Estreito'];
