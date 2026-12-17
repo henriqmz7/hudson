@@ -90,7 +90,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
      });
    }
    if(p.url()!==url)await p.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
-   else if(key.endsWith(':cep'))await p.reload({waitUntil:'domcontentloaded',timeout:60000});
+
    await p.waitForLoadState('load',{timeout:60000});
    await p.waitForURL(url,{timeout:30000});
    if(p.url()!==url)throw Error('Entre na iMile e tente novamente.');
@@ -107,7 +107,10 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    if(key!=='cadastro'&&!/^[A-Z0-9-]{6,40}$/.test(msg.codigo||''))throw Error('Código inválido');
    if(!lab)await assertBase(logins.get(base),base,30000);
    const url=(lab?LAB:IMILE)+routes[key];
-   const p=await getPage((lab?'lab:':base+':')+key,url,lab?ctx:contexts.get(base),lab?null:base);
+   const prefix=lab?'lab:':base+':';
+   const context=lab?ctx:contexts.get(base);
+   const pageKey=prefix+(key==='cep'?(/^KW/i.test(msg.codigo)?'cep-referencia':'cep-awb'):key);
+   const p=await getPage(pageKey,url,context,lab?null:base);
    const payload=key==='cep'?{tipo:'consultarCep',codigo:msg.codigo}:key==='cadastro'?{tipo:'cadastrarMotorista',dados:msg.dados}:{tipo:'digitar',codigo:msg.codigo,etapa:key,entregador:msg.entregador,jaNaTela:true,origem:url};
    // Nunca reenviar automaticamente uma operação sem confirmação.
    return p.evaluate(msg=>new Promise(resolve=>{const timer=setTimeout(()=>resolve({ok:false,motivo:'Sem confirmação. Confira a iMile antes de repetir.'}),120000);window.hudsonAgentListener(msg,{},r=>{clearTimeout(timer);resolve(r);});}),payload);
