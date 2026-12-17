@@ -75,7 +75,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  await hudson.addInitScript(({bridge,web})=>{
    if(location.origin!==web||window.top!==window)return;
    window.chrome=window.chrome||{};
-   window.chrome.runtime={id:'hudson-agent',getManifest:()=>({version:'4.2.0'}),sendMessage:(msg,cb)=>{const sel=document.querySelector('#hudson-agent-base');const base=sel?.value||'';if(base&&sel)sel.disabled=true;return window.hudsonAgentRequest({...msg,base}).then(cb,e=>cb({ok:false,motivo:e.message}));}};
+   window.chrome.runtime={id:'hudson-agent',getManifest:()=>({version:'4.3.0'}),sendMessage:(msg,cb)=>{const sel=document.querySelector('#hudson-agent-base');const base=sel?.value||'';if(base&&sel)sel.disabled=true;return window.hudsonAgentRequest({...msg,base}).then(cb,e=>cb({ok:false,motivo:e.message}));}};
    const init=()=>{if(document.documentElement)(0,eval)(bridge);};
    document.addEventListener('DOMContentLoaded',()=>{
      const panel=document.createElement('label');panel.textContent='Base iMile: ';panel.style.cssText='position:fixed;bottom:12px;left:12px;z-index:2147483647;background:white;color:black;padding:10px;border:1px solid #777;border-radius:8px;font:14px system-ui';
@@ -86,7 +86,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    if(document.documentElement)init();else document.addEventListener('DOMContentLoaded',init,{once:true});
  },{bridge,web:WEB});
  await hudson.goto(WEB);
- await require('./login.cjs')(ctx,logins);
+ await require('./login.cjs')(ctx,logins,hudson);
  
  console.log('Hudson Agent aberto. Entre no Hudson e nas três janelas da iMile. Não use a extensão junto.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
