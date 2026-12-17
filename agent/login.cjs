@@ -48,12 +48,23 @@ module.exports=async function setup(ctx,logins){
   try{
    if(!p||p.isClosed()||new URL(p.url()).origin!=='https://ds-login.imile.com')return 'Tela de verificação indisponível.';
    if(!await p.getByText('Email Verification',{exact:true}).isVisible())return 'Abra a verificação na iMile.';
-   const fields=p.locator('input.MuiInputBase-input.MuiOutlinedInput-input[type="text"][autocomplete="off"]:visible');
-   if(await fields.count()!==6){await p.bringToFront();return 'Não encontrei exatamente seis campos de verificação. Digite o código na janela da iMile.';}
+   const dialogs=p.locator('[role="dialog"]:visible, .MuiDialog-paper:visible').filter({hasText:'Email Verification'});
+   const scoped=dialogs.count().then(async n=>n===1?dialogs.locator('input[type="text"]:visible'):null);
+   let otp=await scoped;
+   if(!otp||await otp.count()!==6){
+    // MUI may render the dialog without an accessible role. Find the nearest
+    // ancestor of the verification heading containing exactly six text inputs.
+    const heading=p.getByText('Email Verification',{exact:true});
+    const depth=await heading.evaluate(el=>{for(let i=0;i<12&&el;i++,el=el.parentElement){const inputs=[...el.querySelectorAll('input[type="text"]')].filter(x=>x.getClientRects().length&&!x.disabled&&!x.readOnly);if(inputs.length===6)return i;if(inputs.length>6)break;}return -1;});
+    if(depth>=0)otp=heading.locator('xpath='+ (depth?Array(depth).fill('..').join('/') : '.')).locator('input[type="text"]:visible:not(:disabled):not([readonly])');
+   }
+   if(!otp||await otp.count()!==6){await p.bringToFront();return 'Não encontrei os seis quadradinhos dentro da verificação. Digite o código na iMile.';}
    for(let i=0;i<6;i++){
-    if(new URL(p.url()).origin!=='https://ds-login.imile.com')throw Error('Tela alterada');
-    if(!await p.getByText('Email Verification',{exact:true}).isVisible()||await fields.count()!==6)throw Error('Verificação alterada');
-    await fields.nth(i).fill(data.code[i],{timeout:3000});
+    if(new URL(p.url()).origin!=='https://ds-login.imile.com'||!await p.getByText('Email Verification',{exact:true}).isVisible())throw Error('Tela alterada');
+    const field=otp.nth(i);
+    await field.click({timeout:3000});
+    await field.press('ControlOrMeta+a');
+    await field.press(data.code[i],{timeout:3000});
    }
    await p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:15000});
    return 'Sessão aberta; confira a identidade da base.';
