@@ -125,7 +125,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    const lab=new URL(frame.url()).pathname==='/teste-hudson.html';
    const base=selectedBase;
    if(!lab&&!contexts.has(base))return {ok:false,motivo:'Conecte a base selecionada no Hudson Agent antes de enviar.'};
-   const key=lab?'lab':base;
+   const key=(lab?'lab':base)+(msg.tipo==='buscarCep'?(/^KW/i.test(msg.codigo)?':cep-ref':':cep-awb'):':operacoes');
    const task=(queues.get(key)||Promise.resolve()).then(()=>execute(msg,lab,base)).catch(e=>({ok:false,motivo:e.message}));
    queues.set(key,task.then(()=>{}));return task;
  });
