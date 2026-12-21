@@ -40,18 +40,25 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  async function ensurePortuguese(p){
    const pt=p.getByText(/^Português(?:\s*\(Brasil\))?$/i).filter({visible:true});
    const other=p.getByText(/^(English|Español|Spanish|中文|简体中文|Chinese)$/i).filter({visible:true});
-   const deadline=Date.now()+30000;
+   const deadline=Date.now()+15000;
    while(Date.now()<deadline){
-     if(await pt.count()===1)return;
+     if(await pt.count()>0)return;
+     // The language label can be split across nested elements.
+     const headerPt=await p.evaluate(()=>Array.from(document.querySelectorAll('header,[role="banner"],body *')).some(el=>{
+       const r=el.getBoundingClientRect();
+       if(r.top<0||r.top>180||r.width<=0||r.height<=0||r.height>65)return false;
+       const st=getComputedStyle(el);
+       return st.visibility==='visible'&&st.display!=='none'&&/^Português(?:\s*\(Brasil\))?$/i.test((el.innerText||'').trim());
+     }));
+     if(headerPt)return;
      if(await other.count()===1){
        await other.click({timeout:5000});
-       await pt.waitFor({state:'visible',timeout:10000});
-       await pt.click({timeout:5000});
+       await pt.first().waitFor({state:'visible',timeout:10000});
+       await pt.first().click({timeout:5000});
        await p.waitForLoadState('domcontentloaded');
-       await pt.waitFor({state:'visible',timeout:15000});
-       return;
+       continue;
      }
-     await new Promise(r=>setTimeout(r,350));
+     await new Promise(r=>setTimeout(r,250));
    }
    throw Error('Não foi possível confirmar o idioma Português na iMile.');
  }
