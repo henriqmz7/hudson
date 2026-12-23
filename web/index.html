@@ -52,6 +52,7 @@
     <button data-aba="historico">☰<span>Histórico</span></button>
     <button hidden data-admin data-aba="entregadores">⛟<span>Entregad.</span></button>
     <button hidden data-admin data-aba="desempenho">▥<span>Desempenho</span></button>
+    <button hidden data-admin data-aba="auditoria">✓<span>Auditoria</span></button>
   </nav>
 
   <main>
@@ -209,6 +210,16 @@
       </div>
     </section>
 
+    <section id="aba-auditoria" class="aba" hidden>
+      <div class="card">
+        <h2>Auditoria operacional</h2>
+        <p class="rotulo">Registros do Hudson; não é uma conciliação independente com a iMile.</p>
+        <div class="linha"><label>Data inicial<input id="aud-inicio" type="date"></label><label>Data final<input id="aud-fim" type="date"></label><label>Pesquisar<input id="aud-busca" placeholder="Código, usuário, entregador ou lote"></label><label>Ocorrência<select id="aud-tipo"><option value="">Todas</option><option value="falha">Envio não confirmado</option><option value="pendente">Sem retorno</option><option value="repetida">Etapa repetida</option><option value="estoque">Estoque parado +48h</option><option value="rota">Em rota +48h</option><option value="problema">Problema</option></select></label></div>
+        <p id="aud-resumo" aria-live="polite"></p><button id="aud-csv" type="button">Exportar auditoria CSV</button>
+        <table class="tabela"><thead><tr><th>Código</th><th>Ocorrência</th><th>Etapa</th><th>Responsável</th><th>Horário</th><th>Evidência</th></tr></thead><tbody id="aud-tabela"></tbody></table>
+        <p id="aud-info" class="rotulo"></p>
+      </div>
+    </section>
     <!-- HISTÓRICO -->
     <section id="aba-historico" class="aba" hidden>
       <div class="card">
@@ -242,6 +253,6 @@
   </main>
 </div>
 
-<script src="app.js?v=20261223-saida-direta1"></script>
+<script src="app.js?v=20261223-auditoria1"></script>
 </body>
 </html>
