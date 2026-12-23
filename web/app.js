@@ -89,6 +89,7 @@ async function entrar(sessao, codigo = false) {
       location.reload();
     }
   });
+  sb.rpc('hudson_auditar_acesso').then(({error})=>{if(error)console.warn('Auditoria de acesso indisponível:',error.message);});
   await carregar();
   await carregarEntregadores();
   aoVivo();
@@ -619,7 +620,7 @@ function abrirAba(nome) {
   if (nome === 'bipar') { ajustarEtapa(); $('#bip-codigo').focus(); }
   if (nome === 'conferir') atualizarLotes();
   if (nome === 'desempenho') desempenho();
-  if (nome === 'auditoria') desenharAuditoria();
+  if (nome === 'auditoria') { desenharAuditoria(); carregarTrilha(); }
 }
 $$('.lateral button').forEach((b) => (b.onclick = () => abrirAba(b.dataset.aba)));
 function dataHora(iso) { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
@@ -663,4 +664,13 @@ $('#aud-csv').onclick=()=>{
   const seguro=v=>/^[\s]*[=+@-]/.test(String(v??''))?"'"+v:String(v??'');
   baixarCsv([['codigo','ocorrencia','etapa','responsavel','horario','evidencia'],...linhasAuditoria().map(({b,motivo,evidencia})=>[b.codigo,motivo,b.tipo,b.usuario_email,b.criado_em,evidencia].map(seguro))],'auditoria-hudson.csv');
 };
+async function carregarTrilha(){
+ if(!administrador || !$('#aud-log')) return;
+ $('#aud-log-status').textContent='Consultando trilha de auditoria...';
+ const {data,error}=await sb.from('hudson_auditoria').select('*').order('ocorrido_em',{ascending:false}).order('id',{ascending:false}).limit(200);
+ if(error){$('#aud-log-status').textContent='Trilha indisponível. Confira a migração de auditoria no Supabase.';return;}
+ $('#aud-log-status').textContent='Últimos '+data.length+' registros (até 200). Acessos representam abertura de sessão no Hudson.';
+ $('#aud-log').innerHTML=data.map(b=>'<tr><td>'+esc(dataHora(b.ocorrido_em))+'</td><td>'+esc(b.ator_email||'Sistema / não identificado')+'</td><td>'+esc(({INSERT:'Criação',UPDATE:'Alteração',DELETE:'Exclusão',LOGIN:'Acesso'})[b.acao]||b.acao)+'</td><td>'+esc(b.tabela+' '+(b.registro_id||''))+'</td><td><details><summary>Conferir</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(JSON.stringify({antes:b.antes,depois:b.depois},null,2))+'</pre></details></td></tr>').join('');
+}
+$('#aud-log-atualizar').onclick=carregarTrilha;
 iniciar();
