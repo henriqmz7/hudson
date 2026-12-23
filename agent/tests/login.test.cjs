@@ -1,5 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
+const path=require('node:path');
 const {loginHudson,readCredentials}=require('../hudson-login.cjs');
 const {createStore}=require('../credential-store.cjs');
 
@@ -83,7 +84,7 @@ function fakeStorage(available=true){
  };
 }
 test('iMile safeStorage migrates legacy data only after encrypted write and scopes records to base',()=>{
- const dir='/agent-test',legacy=dir+'/credentials.dpapi',encrypted=dir+'/credentials.safestorage';
+ const dir='/agent-test',legacy=path.join(dir,'credentials.dpapi'),encrypted=path.join(dir,'credentials.safestorage');
  const files=fakeFiles({[legacy]:'legacy-encrypted'}),safeStorage=fakeStorage();
  const store=createStore({dir,bases:['Imperatriz','Balsas'],files,safeStorage,platform:'win32',
   readLegacy:()=>JSON.stringify({Imperatriz:{account:'TEST_IMT',password:'fake-legacy-pass'}})});
@@ -99,7 +100,7 @@ test('iMile safeStorage migrates legacy data only after encrypted write and scop
  assert.equal(reloaded.get('Balsas').account,'TEST_BLS');
 });
 test('iMile keeps encrypted legacy data if safeStorage is unavailable; never writes plaintext',()=>{
- const dir='/agent-test',legacy=dir+'/credentials.dpapi',encrypted=dir+'/credentials.safestorage';
+ const dir='/agent-test',legacy=path.join(dir,'credentials.dpapi'),encrypted=path.join(dir,'credentials.safestorage');
  const files=fakeFiles({[legacy]:'legacy-encrypted'});
  const store=createStore({dir,bases:['Imperatriz'],files,safeStorage:fakeStorage(false),platform:'win32',
   readLegacy:()=>JSON.stringify({Imperatriz:{account:'TEST_IMT',password:'fake-only'}})});
@@ -109,7 +110,7 @@ test('iMile keeps encrypted legacy data if safeStorage is unavailable; never wri
  assert.equal(files.map.has(encrypted),false);
 });
 test('iMile avoids overwriting an unreadable encrypted store',()=>{
- const dir='/agent-test',encrypted=dir+'/credentials.safestorage',files=fakeFiles({[encrypted]:'unknown-encrypted'});
+ const dir='/agent-test',encrypted=path.join(dir,'credentials.safestorage'),files=fakeFiles({[encrypted]:'unknown-encrypted'});
  const store=createStore({dir,bases:['Imperatriz'],files,safeStorage:fakeStorage(),platform:'win32',readLegacy:()=>{throw Error('unused');}});
  assert.equal(store.get('Imperatriz'),null);
  assert.equal(store.remember('Imperatriz',{account:'new',password:'fake-new'}),false);
@@ -269,7 +270,7 @@ async function mockIndex(){
   return {pages:()=>[],newPage:async()=>page,on(){}};
  }
  const chromium={launchPersistentContext:async dir=>{
-  if(dir.includes('/bases/'))return baseContext(dir.split('/').at(-1));
+  if(path.basename(path.dirname(dir))==='bases')return baseContext(path.basename(dir));
   return {pages:()=>[],newPage:async()=>webPage,on(){},async exposeBinding(name,fn){if(name==='hudsonAgentRequest')webState.binding=fn;}};
  }};
  let resolveReady;const ready=new Promise(r=>{resolveReady=r;});
