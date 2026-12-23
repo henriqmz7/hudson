@@ -216,7 +216,7 @@
         <p class="rotulo">Registros do Hudson; não é uma conciliação independente com a iMile.</p>
         <div class="linha"><label>Data inicial<input id="aud-inicio" type="date"></label><label>Data final<input id="aud-fim" type="date"></label><label>Pesquisar<input id="aud-busca" placeholder="Código, usuário, entregador ou lote"></label><label>Ocorrência<select id="aud-tipo"><option value="">Todas</option><option value="falha">Envio não confirmado</option><option value="pendente">Sem retorno</option><option value="repetida">Etapa repetida</option><option value="estoque">Estoque parado +48h</option><option value="rota">Em rota +48h</option><option value="problema">Problema</option></select></label></div>
         <p id="aud-resumo" aria-live="polite"></p><button id="aud-csv" type="button">Exportar auditoria CSV</button>
-        <table class="tabela"><thead><tr><th>Código</th><th>Ocorrência</th><th>Etapa</th><th>Responsável</th><th>Horário</th><th>Evidência</th></tr></thead><tbody id="aud-tabela"></tbody></table>
+        <table class="tabela"><thead><tr><th>Código</th><th>Ocorrência</th><th>Etapa</th><th>Responsável</th><th>Entregador</th><th>Horário</th><th>Evidência</th></tr></thead><tbody id="aud-tabela"></tbody></table>
         <p id="aud-info" class="rotulo"></p>
         <h2>Trilha de alterações e acessos</h2><button id="aud-log-atualizar" type="button">Atualizar registros</button><p id="aud-log-status" role="status"></p><table class="tabela"><thead><tr><th>Horário</th><th>Responsável</th><th>Ação</th><th>Registro</th><th>Dados</th></tr></thead><tbody id="aud-log"></tbody></table>
       </div>
@@ -254,6 +254,6 @@
   </main>
 </div>
 
-<script src="app.js?v=20261223-auditoria2"></script>
+<script src="app.js?v=20261223-auditoria3"></script>
 </body>
 </html>
