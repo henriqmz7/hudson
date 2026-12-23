@@ -24,18 +24,35 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  const bases=['Imperatriz','Balsas','Estreito'];
  const contexts=new Map(), queues=new Map();
  const pages=new Map(), logins=new Map();
- const opening=new Map();
+ const opening=new Map(), manualBases=new Set(), switching=new Set();
  async function openBase(base){
    if(!bases.includes(base))throw Error('Base inválida');
    if(opening.has(base))return opening.get(base);
    const task=(async()=>{
      let c=contexts.get(base);
-     if(!c){c=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','bases',base),{headless:false,locale:'pt-BR'});contexts.set(base,c);c.on('close',()=>{contexts.delete(base);logins.delete(base);});}
+     if(!c){c=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','bases',base),{headless:!manualBases.has(base),channel:'chromium',locale:'pt-BR'});contexts.set(base,c);c.on('close',()=>{contexts.delete(base);logins.delete(base);});}
      let p=logins.get(base);
      if(!p||p.isClosed()){p=c.pages().find(x=>x.url()==='about:blank')||await c.newPage();logins.set(base,p);await p.goto(IMILE,{waitUntil:'domcontentloaded'});}
-     await p.bringToFront();if(new URL(p.url()).origin===new URL(IMILE).origin)await ensurePortuguese(p).catch(()=>{});return p;
+     if(manualBases.has(base))await p.bringToFront();if(new URL(p.url()).origin===new URL(IMILE).origin)await ensurePortuguese(p).catch(()=>{});return p;
    })();
    opening.set(base,task);try{return await task;}finally{opening.delete(base);}
+ }
+ async function toggleManual(base,visible){
+   if(!bases.includes(base)||typeof visible!=='boolean')throw Error('Base inválida');
+   if(switching.has(base))throw Error('Aguarde a troca de modo.');
+   switching.add(base);
+   try{
+     await Promise.all([...queues].filter(([k])=>k.startsWith(base+':')).map(([,v])=>v));
+     if(opening.has(base))await opening.get(base);
+     if(manualBases.has(base)!==visible){
+       const c=contexts.get(base);
+       if(c)await c.close();
+       for(const k of pages.keys())if(k.startsWith(base+':'))pages.delete(k);
+       if(visible)manualBases.add(base);else manualBases.delete(base);
+     }
+     await openBase(base);
+     return visible?'iMile aberta manualmente.':'iMile em segundo plano.';
+   }finally{switching.delete(base);}
  }
  async function ensurePortuguese(p){
    const pt=p.getByText(/^Português(?:\s*\(Brasil\))?$/i).filter({visible:true});
@@ -141,6 +158,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
    if(!allowed.has(page)||frame!==page.mainFrame()||new URL(frame.url()).origin!==WEB)return {ok:false,motivo:'Origem não autorizada'};
    const lab=new URL(frame.url()).pathname==='/teste-hudson.html';
    const base=selectedBase;
+   if(!lab&&switching.has(base))return {ok:false,motivo:'Aguarde a troca do modo do navegador.'};
    if(!lab&&!contexts.has(base))return {ok:false,motivo:'Conecte a base selecionada no Hudson Agent antes de enviar.'};
    const key=(lab?'lab':base)+(msg.tipo==='buscarCep'?(/^KW/i.test(msg.codigo)?':cep-ref':':cep-awb'):':operacoes');
    const task=(queues.get(key)||Promise.resolve()).then(()=>execute(msg,lab,base)).catch(e=>({ok:false,motivo:e.message}));
@@ -164,7 +182,7 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  await hudson.bringToFront();
  })();try{await webOpening;}finally{webOpening=null;}
  }
- await require('./login.cjs')(bases,logins,openBase,openWeb,selectBase);
+ await require('./login.cjs')(bases,logins,openBase,openWeb,selectBase,toggleManual);
  
  console.log('Hudson Agent aberto. Escolha uma base para conectar.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
