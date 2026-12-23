@@ -3,6 +3,8 @@ const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const {randomUUID}=require('node:crypto');
+const agentVersion=require('./package.json').version;
 const WEB='https://hudson-bipagem.vercel.app';
 const IMILE='https://ds.imile.com/';
 const LAB=WEB+'/imile-teste.html';
@@ -64,11 +66,27 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  }
  const allowed=new Set();
  const awbPorReferencia=new Map();
+ async function verifiedBase(base){
+  try{return (await inspect(logins.get(base),base)).state==='ok'?base:'';}catch{return '';}
+ }
+ async function refreshWebBase(base){
+  if(!hudson||hudson.isClosed()||new URL(hudson.url()).origin!==WEB)return;
+  await hudson.evaluate(base=>{
+   try{sessionStorage.setItem('hudson-agent-base-label',base);}catch{}
+   const el=document.querySelector('#hudson-agent-base');
+   if(el)el.textContent=base?'Base iMile: '+base:'';
+  },base);
+ }
  async function selectBase(base){
- if(!bases.includes(base))throw Error('Base inválida');
- if(base!==selectedBase&&queues.size){await Promise.all([...queues.values()]);}
- selectedBase=base;
- if(hudson&&!hudson.isClosed())await hudson.evaluate(base=>{const el=document.querySelector('#hudson-agent-base');if(el)el.textContent='Base iMile: '+base;},base);
+  if(!bases.includes(base))throw Error('Base inválida');
+  if(base!==selectedBase){
+   if(queues.size)await Promise.all([...queues.values()]);
+   // Clear the previous base label before switching. The web queue is
+   // allowed to resume only when the selected station is actually verified.
+   await refreshWebBase('');
+   selectedBase=base;
+  }
+  await refreshWebBase(await verifiedBase(base));
  }
  async function assertBase(p,base,wait=0){
  const deadline=Date.now()+wait;
@@ -134,13 +152,18 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  }
  async function openWeb(){
  if(webOpening)return webOpening;
- if(hudson&&!hudson.isClosed()){await hudson.bringToFront();return;}
+ if(hudson&&!hudson.isClosed()){
+  await refreshWebBase(await verifiedBase(selectedBase));
+  await hudson.bringToFront();return hudson;
+ }
  webOpening=(async()=>{
  if(!ctx){ctx=await chromium.launchPersistentContext(path.join(os.homedir(),'.hudson-agent','profile'),{headless:false});ctx.on('close',()=>{ctx=null;hudson=null;});
- await ctx.exposeBinding('hudsonAgentRequest',({page,frame},msg)=>{
+ await ctx.exposeBinding('hudsonAgentRequest',async ({page,frame},msg)=>{
    if(!allowed.has(page)||frame!==page.mainFrame()||new URL(frame.url()).origin!==WEB)return {ok:false,motivo:'Origem não autorizada'};
    const lab=new URL(frame.url()).pathname==='/teste-hudson.html';
    const base=selectedBase;
+   if(!lab&&!await page.locator('#tela-app').isVisible().catch(()=>false))return {ok:false,motivo:'Entre no Hudson antes de enviar.'};
+   if(new URL(frame.url()).origin!==WEB||(!lab&&base!==selectedBase))return {ok:false,motivo:'A tela ou base mudou; confira antes de enviar.'};
    if(!lab&&!contexts.has(base))return {ok:false,motivo:'Conecte a base selecionada no Hudson Agent antes de enviar.'};
    const key=(lab?'lab':base)+(msg.tipo==='buscarCep'?(/^KW/i.test(msg.codigo)?':cep-ref':':cep-awb'):':operacoes');
    const task=(queues.get(key)||Promise.resolve()).then(()=>execute(msg,lab,base)).catch(e=>({ok:false,motivo:e.message}));
@@ -148,21 +171,31 @@ const bridge=fs.readFileSync(path.join(process.env.HUDSON_EXTENSION_DIR||path.jo
  });
  }
  hudson=ctx.pages().find(p=>p.url()==='about:blank')||await ctx.newPage();allowed.add(hudson);
- await hudson.addInitScript(({bridge,web,base})=>{
+ await hudson.addInitScript(({bridge,web,base,instance,agentVersion})=>{
    if(location.origin!==web||window.top!==window)return;
    window.chrome=window.chrome||{};
-   window.chrome.runtime={id:'hudson-agent',getManifest:()=>({version:'4.3.0'}),sendMessage:(msg,cb)=>{return window.hudsonAgentRequest(msg).then(cb,e=>cb({ok:false,motivo:e.message}));}};
+   window.chrome.runtime={id:'hudson-agent',getManifest:()=>({version:agentVersion}),sendMessage:(msg,cb)=>{return window.hudsonAgentRequest(msg).then(cb,e=>cb({ok:false,motivo:e.message}));}};
    const init=()=>{if(document.documentElement)(0,eval)(bridge);};
+   // Keep the latest verified base on reloads of this Agent browser page.
+   // A new page instance clears stale labels and does not persist account secrets.
+   try{
+    if(sessionStorage.getItem('hudson-agent-base-instance')!==instance){
+     sessionStorage.setItem('hudson-agent-base-instance',instance);
+     sessionStorage.setItem('hudson-agent-base-label',base);
+    }
+   }catch{}
    document.addEventListener('DOMContentLoaded',()=>{
-     const panel=document.createElement('label');panel.textContent='Base iMile: ';panel.style.cssText='position:fixed;bottom:12px;left:12px;z-index:2147483647;background:white;color:black;padding:10px;border:1px solid #777;border-radius:8px;font:14px system-ui';
-     panel.id='hudson-agent-base';panel.textContent='Base iMile: '+(base||'Selecione no aplicativo');document.body.append(panel);
+     const panel=document.createElement('label');panel.style.cssText='position:fixed;bottom:12px;left:12px;z-index:2147483647;background:white;color:black;padding:10px;border:1px solid #777;border-radius:8px;font:14px system-ui';
+     let verified='';try{verified=sessionStorage.getItem('hudson-agent-base-label')||'';}catch{}
+     panel.id='hudson-agent-base';panel.textContent=verified?'Base iMile: '+verified:'';document.body.append(panel);
    },{once:true});
    if(document.documentElement)init();else document.addEventListener('DOMContentLoaded',init,{once:true});
- },{bridge,web:WEB,base:selectedBase});
+ },{bridge,web:WEB,base:await verifiedBase(selectedBase),instance:randomUUID(),agentVersion});
  await hudson.goto(WEB);
- await hudson.evaluate(base=>{const el=document.querySelector('#hudson-agent-base');if(el)el.textContent='Base iMile: '+(base||'Selecione no aplicativo');},selectedBase);
+ await refreshWebBase(await verifiedBase(selectedBase));
  await hudson.bringToFront();
- })();try{await webOpening;}finally{webOpening=null;}
+ return hudson;
+ })();try{return await webOpening;}finally{webOpening=null;}
  }
  await require('./login.cjs')(bases,logins,openBase,openWeb,selectBase);
  
