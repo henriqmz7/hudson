@@ -636,7 +636,13 @@ function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 function linhasAuditoria() {
   if (!administrador) return [];
   const linhas = [];
-  const incluir = (b, tipo, motivo, evidencia) => linhas.push({b,tipo,motivo,evidencia});
+  const incluir = (b, tipo, motivo, evidencia) => {
+    const eventos = encomendas.get(b.codigo)?.eventos || [];
+    const pos = eventos.indexOf(b);
+    const saida = b.tipo === 'expedicao' ? b : ['entrega','problema','devolucao'].includes(b.tipo) && pos >= 0 ? eventos.slice(0,pos+1).reverse().find(x=>x.tipo==='expedicao' && x.imile_ok===true) : null;
+    const entregador = saida ? (saida.observacao || entregadores.find(x=>saida.entregador_id!=null && String(x.id)===String(saida.entregador_id))?.nome || 'Não identificado') : '—';
+    linhas.push({b,tipo,motivo,evidencia,entregador});
+  };
   for (const e of encomendas.values()) {
     const vistos = new Set();
     for (const b of e.eventos) {
@@ -652,24 +658,24 @@ function linhasAuditoria() {
     if (e.situacao==='problema') incluir(ultimo,'problema','Problema registrado',ultimo.observacao || 'Conferir histórico');
   }
   const ini=$('#aud-inicio').value, fim=$('#aud-fim').value, tipo=$('#aud-tipo').value, q=normTxt($('#aud-busca').value);
-  return linhas.filter(({b,tipo:t,motivo,evidencia})=>{
+  return linhas.filter(({b,tipo:t,motivo,evidencia,entregador})=>{
     const d=new Date(b.criado_em), dia=d.toLocaleDateString('en-CA');
     const localDia=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-    return (!ini||localDia>=ini)&&(!fim||localDia<=fim)&&(!tipo||t===tipo)&&normTxt([b.codigo,responsavel(b.usuario_email),b.usuario_email,b.observacao,b.lote,motivo,evidencia].join(' ')).includes(q);
+    return (!ini||localDia>=ini)&&(!fim||localDia<=fim)&&(!tipo||t===tipo)&&normTxt([b.codigo,responsavel(b.usuario_email),b.usuario_email,b.observacao,b.lote,motivo,evidencia,entregador].join(' ')).includes(q);
   }).sort((a,b)=>new Date(b.b.criado_em)-new Date(a.b.criado_em));
 }
 function desenharAuditoria() {
   if (!administrador || !$('#aud-tabela')) return;
   const linhas=linhasAuditoria();
   $('#aud-resumo').textContent=linhas.length+' ocorrência(s) · '+new Set(linhas.map(x=>x.b.codigo)).size+' encomenda(s) afetada(s)';
-  $('#aud-tabela').innerHTML=linhas.slice(0,500).map(({b,motivo,evidencia})=>'<tr><td>'+esc(b.codigo)+'</td><td>'+esc(motivo)+'</td><td>'+esc(ETAPA[b.tipo]||b.tipo)+'</td><td>'+esc(responsavel(b.usuario_email))+'</td><td>'+esc(dataHora(b.criado_em))+'</td><td>'+esc(evidencia)+'</td></tr>').join('')||'<tr><td colspan="6">Nenhuma ocorrência nos filtros atuais.</td></tr>';
+  $('#aud-tabela').innerHTML=linhas.slice(0,500).map(({b,motivo,evidencia,entregador})=>'<tr><td>'+esc(b.codigo)+'</td><td>'+esc(motivo)+'</td><td>'+esc(ETAPA[b.tipo]||b.tipo)+'</td><td>'+esc(responsavel(b.usuario_email))+'</td><td>'+esc(entregador)+'</td><td>'+esc(dataHora(b.criado_em))+'</td><td>'+esc(evidencia)+'</td></tr>').join('')||'<tr><td colspan="7">Nenhuma ocorrência nos filtros atuais.</td></tr>';
   $('#aud-info').textContent='Histórico carregado: últimos '+DIAS+' dias. '+(linhas.length>500?'Exibindo 500; CSV inclui todos os resultados filtrados.':'');
 }
 for (const id of ['aud-inicio','aud-fim','aud-busca','aud-tipo']) $('#'+id).addEventListener('input',desenharAuditoria);
 $('#aud-csv').onclick=()=>{
   if (!administrador) return;
   const seguro=v=>/^[\s]*[=+@-]/.test(String(v??''))?"'"+v:String(v??'');
-  baixarCsv([['codigo','ocorrencia','etapa','responsavel','horario','evidencia'],...linhasAuditoria().map(({b,motivo,evidencia})=>[b.codigo,motivo,b.tipo,responsavel(b.usuario_email),b.criado_em,evidencia].map(seguro))],'auditoria-hudson.csv');
+  baixarCsv([['codigo','ocorrencia','etapa','responsavel','entregador','horario','evidencia'],...linhasAuditoria().map(({b,motivo,evidencia,entregador})=>[b.codigo,motivo,b.tipo,responsavel(b.usuario_email),entregador,b.criado_em,evidencia].map(seguro))],'auditoria-hudson.csv');
 };
 async function carregarTrilha(){
  if(!administrador || !$('#aud-log')) return;
