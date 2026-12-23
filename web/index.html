@@ -48,7 +48,7 @@
   <nav class="lateral">
     <button data-aba="painel" class="ativo">▦<span>Painel</span></button>
     <button data-aba="bipar">⌁<span>Bipar</span></button>
-    <button data-aba="conferir">✓<span>Conferir</span></button>
+
     <button data-aba="historico">☰<span>Histórico</span></button>
     <button hidden data-admin data-aba="entregadores">⛟<span>Entregad.</span></button>
     <button hidden data-admin data-aba="desempenho">▥<span>Desempenho</span></button>
@@ -143,30 +143,7 @@
       </div>
     </section>
 
-    <!-- CONFERIR -->
-    <section id="aba-conferir" class="aba" hidden>
-      <div class="card">
-        <h2>Conferir carga com a lista de não recebidos da iMile</h2>
-        <div class="linha">
-          <label>Carga / ID do veículo<input id="conf-lote" list="lista-lotes" placeholder="escolha a carga"></label>
-          <datalist id="lista-lotes"></datalist>
-        </div>
-        <label class="rotulo">Cole aqui os códigos que a iMile diz que <b>não foram recebidos</b> (um por linha ou separados por espaço)</label>
-        <textarea id="conf-lista" rows="6"></textarea>
-        <div class="linha" style="margin-top:.6rem">
-          <button id="btn-conferir" class="primario">Conferir</button>
-          <button id="btn-rel-carga" class="secundario">Baixar relatório da carga (CSV)</button>
-        </div>
-        <div id="conf-res" hidden>
-          <h3 class="ruim-t">Bipamos, mas a iMile diz que não chegou <span id="conf-n1" class="chip"></span></h3>
-          <p class="rotulo">Estes têm hora exata de bipagem no Hudson. Use como prova.</p>
-          <table class="tabela"><thead><tr><th>Código</th><th>Bipado em</th><th>Por</th><th>Retorno da iMile</th></tr></thead><tbody id="conf-t1"></tbody></table>
-          <h3>Não bipamos: não chegou mesmo <span id="conf-n2" class="chip"></span></h3>
-          <p class="rotulo">Estes podem ser anexados na iMile como não recebidos.</p>
-          <textarea id="conf-t2" rows="5" readonly></textarea>
-        </div>
-      </div>
-    </section>
+
 
     <!-- ENTREGADORES -->
     <section id="aba-entregadores" class="aba" hidden>
@@ -211,6 +188,27 @@
     </section>
 
     <section id="aba-auditoria" class="aba" hidden>
+      <details class="card"><summary><b>Conferência manual de cargas</b></summary>
+        <h2>Conferir carga com a lista de não recebidos da iMile</h2>
+        <div class="linha">
+          <label>Carga / ID do veículo<input id="conf-lote" list="lista-lotes" placeholder="escolha a carga"></label>
+          <datalist id="lista-lotes"></datalist>
+        </div>
+        <label class="rotulo">Cole aqui os códigos que a iMile diz que <b>não foram recebidos</b> (um por linha ou separados por espaço)</label>
+        <textarea id="conf-lista" rows="6"></textarea>
+        <div class="linha" style="margin-top:.6rem">
+          <button id="btn-conferir" class="primario">Conferir</button>
+          <button id="btn-rel-carga" class="secundario">Baixar relatório da carga (CSV)</button>
+        </div>
+        <div id="conf-res" hidden>
+          <h3 class="ruim-t">Bipamos, mas a iMile diz que não chegou <span id="conf-n1" class="chip"></span></h3>
+          <p class="rotulo">Estes têm registro de bipagem no Hudson; confira a confirmação da iMile.</p>
+          <table class="tabela"><thead><tr><th>Código</th><th>Bipado em</th><th>Por</th><th>Retorno da iMile</th></tr></thead><tbody id="conf-t1"></tbody></table>
+          <h3>Sem registro de bipagem no Hudson <span id="conf-n2" class="chip"></span></h3>
+          <p class="rotulo">Confira fisicamente antes de registrar como não recebidos.</p>
+          <textarea id="conf-t2" rows="5" readonly></textarea>
+        </div>
+      </details>
       <div class="card">
         <h2>Auditoria operacional</h2>
         <p class="rotulo">Registros do Hudson; não é uma conciliação independente com a iMile.</p>
@@ -254,6 +252,6 @@
   </main>
 </div>
 
-<script src="app.js?v=20261223-auditoria3"></script>
+<script src="app.js?v=20261223-auditoria4"></script>
 </body>
 </html>
