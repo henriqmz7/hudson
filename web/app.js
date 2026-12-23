@@ -292,13 +292,17 @@ function entregadorValido(e) {
 function filtrarEntregadores(atual = '') {
   const cidade = $('#bip-cidade-entregador').value;
   const sel = $('#bip-entregador');
-  const lista = entregadores.filter(e => entregadorValido(e) && cidade && e.cidades.some(c => normTxt(c) === cidade));
+  const pesquisa = normTxt($('#bip-pesquisa-entregador').value);
+  const lista = entregadores.filter(e => entregadorValido(e) && cidade && e.cidades.some(c => normTxt(c) === cidade) && normTxt(e.nome).includes(pesquisa));
   sel.innerHTML = '<option value="">Escolha o entregador</option>';
   for (const e of lista) sel.add(new Option(e.nome, String(e.id)));
   sel.value = lista.some(e => String(e.id) === atual) ? atual : '';
   localStorage.setItem('hudson-entregador-id', sel.value);
 }
+$('#bip-pesquisa-entregador').oninput = () => filtrarEntregadores($('#bip-entregador').value);
+$('#bip-pesquisa-entregador').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#bip-entregador').focus(); } };
 $('#bip-cidade-entregador').onchange = (e) => {
+  $('#bip-pesquisa-entregador').value = '';
   localStorage.setItem('hudson-cidade-entregador', e.target.value);
   filtrarEntregadores();
 };
