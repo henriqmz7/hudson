@@ -77,7 +77,10 @@ async function entrar(sessao, codigo = false) {
   } else {
     $$('[data-admin]').forEach(el => el.hidden = false);
   }
-  $('#usuario-email').textContent = perfil === 'hudson' ? 'Hudson · Admin' : administrador ? sessao.user.email + ' · Admin' : (sessao.user.user_metadata?.name || 'Operador');
+  const meta = sessao.user.user_metadata || {};
+  const nomeUsuario = [meta.full_name, meta.name, meta.display_name, sessao.user.email].find(v => typeof v === 'string' && v.trim()) || (perfil === 'hudson' ? 'Hudson' : 'Operador');
+  $('#usuario-email').textContent = nomeUsuario + (administrador ? ' · Admin' : ' · Operador');
+  $('#usuario-email').title = 'Usuário conectado ao Hudson: ' + nomeUsuario;
   $('#tela-login').hidden = true;
   $('#tela-app').hidden = false;
   sb.auth.onAuthStateChange((evento, atual) => {
