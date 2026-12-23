@@ -73,7 +73,7 @@ async function entrar(sessao, codigo = false) {
   }
   administrador = perfil === 'admin' || perfil === 'hudson';
   if (!administrador) {
-    $$('[data-admin], #aba-entregadores, #aba-desempenho').forEach(el => el.remove());
+    $$('[data-admin], #aba-entregadores, #aba-desempenho, #aba-auditoria').forEach(el => el.remove());
   } else {
     $$('[data-admin]').forEach(el => el.hidden = false);
   }
@@ -137,6 +137,7 @@ function recalcular() {
   }
   desenharPainel();
   desenharHistorico();
+  if (administrador && !$('#aba-auditoria')?.hidden) desenharAuditoria();
   atualizarLotes();
   resumoCarga();
 }
@@ -612,15 +613,54 @@ function aoVivo() {
 
 // ---------- util ----------
 function abrirAba(nome) {
-  if (!administrador && ['desempenho','entregadores'].includes(nome)) return;
+  if (!administrador && ['desempenho','entregadores','auditoria'].includes(nome)) return;
   $$('.aba').forEach((s) => (s.hidden = s.id !== 'aba-' + nome));
   $$('.lateral button').forEach((b) => b.classList.toggle('ativo', b.dataset.aba === nome));
   if (nome === 'bipar') { ajustarEtapa(); $('#bip-codigo').focus(); }
   if (nome === 'conferir') atualizarLotes();
   if (nome === 'desempenho') desempenho();
+  if (nome === 'auditoria') desenharAuditoria();
 }
 $$('.lateral button').forEach((b) => (b.onclick = () => abrirAba(b.dataset.aba)));
 function dataHora(iso) { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+function linhasAuditoria() {
+  if (!administrador) return [];
+  const linhas = [];
+  const incluir = (b, tipo, motivo, evidencia) => linhas.push({b,tipo,motivo,evidencia});
+  for (const e of encomendas.values()) {
+    const vistos = new Set();
+    for (const b of e.eventos) {
+      if (b.imile_ok === false) incluir(b,'falha','Envio não confirmado',b.imile_resposta || 'Retorno negativo registrado');
+      if (b.imile_ok == null && b.origem === 'manual' && ['saca','recebimento','expedicao'].includes(b.tipo) && Date.now()-new Date(b.criado_em)>300000) incluir(b,'pendente','Sem retorno registrado','Mais de 5 minutos sem confirmação');
+      if (vistos.has(b.tipo)) incluir(b,'repetida','Etapa repetida','Existe registro anterior da mesma etapa; conferir legitimidade');
+      vistos.add(b.tipo);
+    }
+    const ultimo = e.eventos[e.eventos.length-1];
+    if (!ultimo) continue;
+    if (e.parada) incluir(ultimo,'estoque','Estoque parado +48h','Sem movimentação registrada no Hudson');
+    if (e.situacao==='expedicao' && Date.now()-new Date(e.ultima)>172800000) incluir(ultimo,'rota','Em rota +48h','Sem baixa registrada no Hudson; não comprova extravio');
+    if (e.situacao==='problema') incluir(ultimo,'problema','Problema registrado',ultimo.observacao || 'Conferir histórico');
+  }
+  const ini=$('#aud-inicio').value, fim=$('#aud-fim').value, tipo=$('#aud-tipo').value, q=normTxt($('#aud-busca').value);
+  return linhas.filter(({b,tipo:t,motivo,evidencia})=>{
+    const d=new Date(b.criado_em), dia=d.toLocaleDateString('en-CA');
+    const localDia=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    return (!ini||localDia>=ini)&&(!fim||localDia<=fim)&&(!tipo||t===tipo)&&normTxt([b.codigo,b.usuario_email,b.observacao,b.lote,motivo,evidencia].join(' ')).includes(q);
+  }).sort((a,b)=>new Date(b.b.criado_em)-new Date(a.b.criado_em));
+}
+function desenharAuditoria() {
+  if (!administrador || !$('#aud-tabela')) return;
+  const linhas=linhasAuditoria();
+  $('#aud-resumo').textContent=linhas.length+' ocorrência(s) · '+new Set(linhas.map(x=>x.b.codigo)).size+' encomenda(s) afetada(s)';
+  $('#aud-tabela').innerHTML=linhas.slice(0,500).map(({b,motivo,evidencia})=>'<tr><td>'+esc(b.codigo)+'</td><td>'+esc(motivo)+'</td><td>'+esc(ETAPA[b.tipo]||b.tipo)+'</td><td>'+esc(b.usuario_email||'Não informado')+'</td><td>'+esc(dataHora(b.criado_em))+'</td><td>'+esc(evidencia)+'</td></tr>').join('')||'<tr><td colspan="6">Nenhuma ocorrência nos filtros atuais.</td></tr>';
+  $('#aud-info').textContent='Histórico carregado: últimos '+DIAS+' dias. '+(linhas.length>500?'Exibindo 500; CSV inclui todos os resultados filtrados.':'');
+}
+for (const id of ['aud-inicio','aud-fim','aud-busca','aud-tipo']) $('#'+id).addEventListener('input',desenharAuditoria);
+$('#aud-csv').onclick=()=>{
+  if (!administrador) return;
+  const seguro=v=>/^[\s]*[=+@-]/.test(String(v??''))?"'"+v:String(v??'');
+  baixarCsv([['codigo','ocorrencia','etapa','responsavel','horario','evidencia'],...linhasAuditoria().map(({b,motivo,evidencia})=>[b.codigo,motivo,b.tipo,b.usuario_email,b.criado_em,evidencia].map(seguro))],'auditoria-hudson.csv');
+};
 iniciar();
