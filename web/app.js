@@ -264,10 +264,10 @@ const ETAPA = { saca: 'Saca', recebimento: 'Recebimento', expedicao: 'Saída ent
 const CIDADE_ERRADA = /cidade|abrang|pertenc|outra base|outro ds|wrong|n[ãa]o [ée] (d|desta)|fora da [áa]rea|range/i;
 $('#bip-lote').value = localStorage.getItem('hudson-lote') || '';
 $('#bip-tipo').value = localStorage.getItem('hudson-etapa') || 'recebimento';
-const ajustarEtapa = () => { $('#lbl-cidade-entregador').hidden = $('#lbl-entregador').hidden = $('#bip-tipo').value !== 'expedicao'; localStorage.setItem('hudson-etapa', $('#bip-tipo').value); cancelarCep(); resumoCarga(); };
+const ajustarEtapa = () => { $('#lbl-cidade-entregador').hidden = $('#lbl-entregador').hidden = $('#bip-tipo').value !== 'expedicao'; localStorage.setItem('hudson-etapa', $('#bip-tipo').value); resumoCarga(); };
 $('#bip-tipo').onchange = ajustarEtapa;
 $('#bip-lote').oninput = (e) => { localStorage.setItem('hudson-lote', e.target.value.trim()); resumoCarga(); };
-$('#bip-entregador').onchange = (e) => { localStorage.setItem('hudson-entregador-id', e.target.value); cancelarCep(); };
+$('#bip-entregador').onchange = (e) => { localStorage.setItem('hudson-entregador-id', e.target.value); };
 setTimeout(() => {
   const v = document.documentElement.dataset.hudsonExtensao;
   const ok = v === '3';
@@ -284,7 +284,7 @@ function resumoCarga() {
   $('#bip-resumo').textContent = `Carga ${lote}: ${sacas} saca(s) e ${enc} encomenda(s) recebidas até agora.`;
 }
 
-// ---------- entregadores e área (CEP) ----------
+// ---------- entregadores e cidades ----------
 let entregadores = [];
 function entregadorValido(e) {
   return e.ativo && /^D\d+$/i.test(String(e.codigo || '').trim()) && Array.isArray(e.cidades) && e.cidades.some(c => normTxt(c));
@@ -297,7 +297,6 @@ function filtrarEntregadores(atual = '') {
   for (const e of lista) sel.add(new Option(e.nome, String(e.id)));
   sel.value = lista.some(e => String(e.id) === atual) ? atual : '';
   localStorage.setItem('hudson-entregador-id', sel.value);
-  cancelarCep();
 }
 $('#bip-cidade-entregador').onchange = (e) => {
   localStorage.setItem('hudson-cidade-entregador', e.target.value);
@@ -322,45 +321,9 @@ async function carregarEntregadores() {
   filtrarEntregadores(atual);
   if (administrador) desenharEntregadores();
 }
-const soDigitos = (s) => String(s || '').replace(/\D/g, '');
-const fmtCep = (c) => c.slice(0, 5) + '-' + c.slice(5);
 const normTxt = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-function faixas(txt) {
-  // "65900-000 a 65909-999; 65915-000" -> [[65900000,65909999],[65915000,65915000]]
-  return String(txt || '').split(/[;,\n]+/).map((p) => p.match(/\d{5}-?\d{3}/g) || []).filter((m) => m.length)
-    .map((m) => { const x = +soDigitos(m[0]), y = +soDigitos(m[1] || m[0]); return [Math.min(x, y), Math.max(x, y)]; });
-}
-const cacheCidade = new Map();
-async function cidadeDoCep(cep) {
-  if (cacheCidade.has(cep)) return cacheCidade.get(cep);
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
-  try {
-    const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: ctl.signal });
-    const j = await r.json();
-    const v = j.erro ? { erro: 'CEP não existe' } : { cidade: j.localidade, uf: j.uf, bairro: j.bairro };
-    cacheCidade.set(cep, v); return v;
-  } catch { return { erro: 'sem resposta da consulta de CEP' }; } finally { clearTimeout(t); }
-}
-// devolve { ok, motivo, duvida }  (duvida = não deu pra conferir; pode liberar na mão)
-async function conferirArea(ent, cep) {
-  const fx = faixas(ent.faixas_cep);
-  if (fx.length) {
-    const n = +cep;
-    return fx.some(([x, y]) => n >= x && n <= y) ? { ok: true, motivo: 'CEP na faixa do entregador' }
-      : { ok: false, motivo: `CEP ${fmtCep(cep)} fora das faixas de ${ent.nome}` };
-  }
-  if (!ent.cidades?.length) return { ok: false, duvida: true, motivo: `${ent.nome} não tem cidade nem faixa de CEP cadastrada` };
-  const c = await cidadeDoCep(cep);
-  if (c.erro) return { ok: false, duvida: !/existe/.test(c.erro), motivo: `CEP ${fmtCep(cep)}: ${c.erro}` };
-  const bate = ent.cidades.some((x) => normTxt(x) === normTxt(c.cidade));
-  return bate ? { ok: true, motivo: `${c.cidade}${c.bairro ? ' · ' + c.bairro : ''}` }
-    : { ok: false, motivo: `CEP ${fmtCep(cep)} é de ${c.cidade}/${c.uf}${c.bairro ? ' (' + c.bairro + ')' : ''}, e ${ent.nome} entrega em ${ent.cidades.join(', ')}` };
-}
-
 // ---------- bipar ----------
 let ultimoCod = '', ultimoT = 0;
-let esperandoCep = null;   // { codigo, ent, resolver } enquanto aguarda o CEP digitado
-let fila = Promise.resolve(); // bipagens processadas uma de cada vez (a busca de CEP leva uns segundos)
 let filaQtd = 0;
 let chaveFila = null;
 let registrosFila = [];
@@ -388,53 +351,14 @@ function enfileirarSalvo(item){
     await processar(lido,tipo,lote,entId);
     if(pendentesImile.has(lido))return;
     registrosFila=registrosFila.filter(x=>x.id!==item.id);salvarFila();
-  }).catch(err=>{msgBip('Erro: '+err.message+' · confira '+lido,false);}).finally(()=>{antecipadas.delete(lido);filaQtd=Math.max(0,filaQtd-1);atualizarFila();});
+  }).catch(err=>{msgBip('Erro: '+err.message+' · confira '+lido,false);}).finally(()=>{filaQtd=Math.max(0,filaQtd-1);atualizarFila();});
   filasBipagem.set(modoFila,tarefa);
 }
 window.addEventListener('beforeunload',e=>{if(filaQtd){e.preventDefault();e.returnValue='';}});
 const filasBipagem = new Map();
-const filasConsulta = new Map();
-const antecipadas = new Map();
-function anteciparDestino(codigo){
-  if(antecipadas.has(codigo))return;
-  const modo=/^KW/i.test(codigo)?'ref':'awb';
-  const tarefa=(filasConsulta.get(modo)||Promise.resolve()).then(()=>cepNaImile(codigo)).catch(e=>({ok:false,motivo:e.message}));
-  filasConsulta.set(modo,tarefa);
-  antecipadas.set(codigo,tarefa);
-}
 function atualizarFila() { const el = $('#bip-fila'); if (el) el.textContent = filaQtd ? `Na fila: ${filaQtd} · filas AWB e Kwai independentes` : 'Fila vazia'; }
 const pendentesImile = new Map(); // codigo -> {id, linha}
 const msgBip = (txt, ok) => { const m = $('#bip-msg'); m.className = 'msg ' + (ok ? 'ok' : 'ruim'); m.textContent = txt; };
-const passo = (txt) => { const p = $('#bip-passo'); p.hidden = !txt; p.textContent = txt || ''; };
-function pedirCep(codigo, ent, porque) {
-  return new Promise((resolver) => {
-    esperandoCep = { codigo, ent, resolver };
-    passo(`${porque ? porque + ' · ' : ''}Digite o CEP da encomenda ${codigo} (${ent.nome}) e Enter. Esc cancela.`);
-    $('#bip-codigo').placeholder = 'CEP (8 números) e Enter · Esc cancela';
-  });
-}
-function cancelarCep() {
-  const e = esperandoCep; esperandoCep = null; passo('');
-  $('#bip-codigo').placeholder = 'Bipe o código e aperte Enter';
-  e?.resolver(null);
-}
-$('#bip-codigo').addEventListener('keydown', (e) => { if (e.key === 'Escape' && esperandoCep) { cancelarCep(); msgBip('Saída cancelada.', false); } });
-const cepConhecido = (codigo) => [...bipagens].reverse().find((b) => b.codigo === codigo && b.cep)?.cep || null;
-
-// pede para a extensão buscar o CEP no Rastreamento da iMile
-let idCep = 0;
-function cepNaImile(codigo) {
-  if (document.documentElement.dataset.hudsonCep !== '1') return Promise.resolve({ ok: false, motivo: 'extensão sem busca de CEP (atualize)' });
-  return new Promise((ok) => {
-    const id = ++idCep;
-    const fim = (r) => { window.removeEventListener('hudson-cep-resp', ouvir); clearTimeout(t); ok(r); };
-    const ouvir = (e) => { let r; try { r = JSON.parse(e.detail); } catch { return; } if (r.id === id) fim(r); };
-    const t = setTimeout(() => fim({ ok: false, motivo: 'a iMile demorou para responder' }), 165000);
-    window.addEventListener('hudson-cep-resp', ouvir);
-    window.dispatchEvent(new CustomEvent('hudson-cep', { detail: JSON.stringify({ id, codigo }) }));
-  });
-}
-
 // o site é quem decide se manda para a iMile (a extensão espera este aviso)
 const lancarNaImile = (codigo, etapa, entregador) => window.dispatchEvent(new CustomEvent('hudson-lancar', { detail: JSON.stringify({ codigo, etapa, entregador: entregador ? {codigo: entregador.codigo, nome: entregador.nome} : null }) }));
 
@@ -464,12 +388,6 @@ async function gravar({ codigo, tipo, lote, ent = null, cep = null, cidade = nul
   adicionar(data);
   resumoCarga();
 }
-function bloquear(codigo, ent, cep, motivo, duvida, cidade = null) {
-  const linha = document.createElement('tr'); linha.className = 'alerta';
-  linha.innerHTML = `<td>${new Date().toLocaleTimeString('pt-BR')}</td><td>${esc(codigo)}<br><small>${esc(ent.nome)}${cidade ? ' · ' + esc(cidade) : ''}</small></td><td><span class="tag problema">Bloqueado</span></td><td>não enviado</td>`;
-  $('#bip-lista').prepend(linha);
-  msgBip(`⛔ NÃO ENVIADO ${codigo}: ${motivo}`, false); bip(false); setTimeout(() => bip(false), 350);
-} 
 async function processar(codigo, tipo, lote, entId) {
   if (pendentesImile.has(codigo)) return msgBip('Já existe um envio pendente para ' + codigo + '. Confira a iMile antes de repetir.', false);
   const anteriores = encomendas.get(codigo)?.eventos || [];
@@ -481,18 +399,8 @@ async function processar(codigo, tipo, lote, entId) {
   if (tipo !== 'expedicao') return gravar({ codigo, tipo, lote });
   const ent = entregadores.find(x => entregadorValido(x) && String(x.id) === entId);
   if (!ent) { msgBip('Escolha o entregador antes de bipar a saída.', false); bip(false); $('#bip-entregador').focus(); return; }
-  if (!ent.cidades?.length) return bloquear(codigo, ent, null, `${ent.nome} está sem cidade no cadastro. Avise o administrador.`, true);
-  // a cidade vem da iMile (a extensão olha o Rastreamento); nada para digitar
-  passo(`Consultando destino de ${codigo} na iMile…`);
-  const r = await (antecipadas.get(codigo)||cepNaImile(codigo));
-  passo('');
-  const cep = r.ok && /^\d{8}$/.test(soDigitos(r.cep)) ? soDigitos(r.cep) : null;
-  let cidade = r.ok ? r.cidade?.trim() : '';
-  if (!cidade && cep) cidade = (await cidadeDoCep(cep)).cidade;
-  if (!cidade) return bloquear(codigo, ent, cep, r.motivo || 'Destino não confirmado. Consulte o rastreamento e tente novamente.', false);
-  if (!ent.cidades.some((x) => normTxt(x) === normTxt(cidade)))
-    return bloquear(codigo, ent, cep, `a encomenda é de ${cidade}, e ${ent.nome} é de ${ent.cidades.join(', ')}`, false, cidade);
-  await gravar({ codigo, tipo, lote, ent, cep, cidade, area: cidade });
+  // O destino é validado pela própria iMile; o Hudson não consulta CEP antes da saída.
+  await gravar({ codigo, tipo, lote, ent });
 }
 
 // captura no window: roda antes de qualquer outro ouvinte (inclusive extensão antiga)
@@ -502,12 +410,6 @@ window.addEventListener('submit', (e) => {
   const inp = $('#bip-codigo');
   const lido = inp.value.trim().toUpperCase(); inp.value = '';
   if (!lido) return;
-  if (esperandoCep) {
-    const cep = soDigitos(lido);
-    if (cep.length !== 8) { msgBip(`Isso não parece um CEP (${lido}). Digite o CEP de ${esperandoCep.codigo} ou Esc para cancelar.`, false); bip(false); return; }
-    const r = esperandoCep.resolver; esperandoCep = null; passo(''); $('#bip-codigo').placeholder = 'Bipe o código e aperte Enter';
-    return r(cep);
-  }
   if (lido === ultimoCod && Date.now() - ultimoT < 3000) return;
   ultimoCod = lido; ultimoT = Date.now();
   const tipo = $('#bip-tipo').value, lote = $('#bip-lote').value.trim() || null, entId = $('#bip-entregador').value;
@@ -516,7 +418,6 @@ window.addEventListener('submit', (e) => {
   const item={id:crypto.randomUUID(),codigo:lido,tipo,lote,entId,base:baseFila(),estado:'aguardando'};
   registrosFila.push(item);
   try{salvarFila();}catch(e){registrosFila.pop();inp.value=lido;return msgBip('Não foi possível salvar a fila local.',false);}
-  if(tipo==='expedicao') anteciparDestino(lido);
   enfileirarSalvo(item);
 }, true);
 

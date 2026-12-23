@@ -133,7 +133,6 @@
           <label id="lbl-cidade-entregador" hidden>Cidade<select id="bip-cidade-entregador"><option value="">Escolha a cidade</option></select></label>
           <label id="lbl-entregador" hidden>Entregador<select id="bip-entregador"><option value="">escolha o entregador</option></select></label>
         </div>
-        <p id="bip-passo" class="passo" hidden></p>
         <form id="form-bip"><input id="bip-codigo" class="campo-bip" placeholder="Bipe o código e aperte Enter" autocomplete="off" autofocus></form>
         <p id="bip-fila" class="rotulo" aria-live="polite">Fila vazia</p>
         <p id="bip-msg" class="msg"></p>
@@ -175,8 +174,7 @@
           <h2>Entregadores e cidade</h2>
           <button id="ent-novo">+ Novo</button>
         </div>
-        <p class="rotulo">Na saída para o entregador, o Hudson vê na iMile a cidade da encomenda e só manda se for a cidade do entregador
-        (<b>Imperatriz</b>, <b>Estreito</b> ou <b>Balsas</b>). Se ele atende mais de uma cidade, separe por vírgula.</p>
+        <p class="rotulo">Escolha a cidade do entregador (<b>Imperatriz</b>, <b>Estreito</b> ou <b>Balsas</b>) para filtrar a lista. Na saída, o código vai diretamente para a iMile sem consulta de CEP. Se ele atende mais de uma cidade, separe por vírgula.</p>
         <datalist id="lista-bases"><option value="Imperatriz"><option value="Estreito"><option value="Balsas"></datalist>
         <table class="tabela"><thead><tr><th>Código iMile</th><th>Nome</th><th>Cidade</th><th>Ativo</th><th></th></tr></thead>
         <tbody id="tb-ent"></tbody></table>
@@ -244,6 +242,6 @@
   </main>
 </div>
 
-<script src="app.js?v=20261216-exclusao1"></script>
+<script src="app.js?v=20261223-saida-direta1"></script>
 </body>
 </html>
