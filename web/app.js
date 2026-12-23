@@ -565,6 +565,7 @@ $('#des-csv').onclick = () => administrador && desempenho.linhas?.length && baix
 
 // ---------- conferir carga ----------
 function atualizarLotes() {
+  if (!$('#conf-lote')) return;
   const lotes = [...new Set(bipagens.map((b) => b.lote).filter(Boolean))].reverse();
   $('#lista-lotes').innerHTML = lotes.map((l) => `<option value="${esc(l)}">`).join('');
   if (!$('#conf-lote').value) $('#conf-lote').value = $('#bip-lote').value || lotes[0] || '';
@@ -625,9 +626,8 @@ function abrirAba(nome) {
   $$('.aba').forEach((s) => (s.hidden = s.id !== 'aba-' + nome));
   $$('.lateral button').forEach((b) => b.classList.toggle('ativo', b.dataset.aba === nome));
   if (nome === 'bipar') { ajustarEtapa(); $('#bip-codigo').focus(); }
-  if (nome === 'conferir') atualizarLotes();
   if (nome === 'desempenho') desempenho();
-  if (nome === 'auditoria') { desenharAuditoria(); carregarTrilha(); }
+  if (nome === 'auditoria') { atualizarLotes(); desenharAuditoria(); carregarTrilha(); }
 }
 $$('.lateral button').forEach((b) => (b.onclick = () => abrirAba(b.dataset.aba)));
 function dataHora(iso) { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
