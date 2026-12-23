@@ -65,6 +65,10 @@ $('#btn-sair').onclick = async () => {
   await sb.auth.signOut({scope:'local'});
   location.reload();
 };
+const nomesEquipe = new Map();
+function responsavel(email) {
+  return nomesEquipe.get(email) || (/^base\.[^@]+@example\.com$/i.test(email||'') ? 'Funcionário não identificado' : email || 'Não informado');
+}
 async function entrar(sessao, codigo = false) {
   const {data: perfil, error} = await sb.rpc('hudson_perfil');
   if (error || !['admin','hudson','operador'].includes(perfil) || (codigo && perfil !== codigo)) {
@@ -90,6 +94,9 @@ async function entrar(sessao, codigo = false) {
     }
   });
   sb.rpc('hudson_auditar_acesso').then(({error})=>{if(error)console.warn('Auditoria de acesso indisponível:',error.message);});
+  const {data: nomes, error: erroNomes} = await sb.rpc('hudson_nomes_equipe');
+  if (!erroNomes) for (const item of nomes || []) nomesEquipe.set(item.email,item.nome);
+  if (sessao.user.email && nomeUsuario !== sessao.user.email) nomesEquipe.set(sessao.user.email,nomeUsuario);
   await carregar();
   await carregarEntregadores();
   aoVivo();
@@ -126,7 +133,7 @@ function recalcular() {
     e.eventos.push(b);
     // lista importada não "volta" o status de uma encomenda que já está mais adiante
     if (!(b.origem === 'importado' && e.situacao && ORDEM[b.tipo] < ORDEM[e.situacao])) e.situacao = b.tipo;
-    e.ultima = b.criado_em; e.por = b.usuario_email; e.origem = b.origem;
+    e.ultima = b.criado_em; e.por = responsavel(b.usuario_email); e.origem = b.origem;
     if (b.lote) e.lote = b.lote;
   }
   const agora = Date.now();
@@ -233,7 +240,7 @@ function detalhe(cod) {
   const e = encomendas.get(cod); if (!e) return;
   $('#detalhe').hidden = false; $('#det-codigo').textContent = cod;
   $('#det-lista').innerHTML = [...e.eventos].reverse().map((b) => `<li><b>${NOMES[b.tipo] || b.tipo}</b>
-    <small>${new Date(b.criado_em).toLocaleString('pt-BR')} · ${esc(b.usuario_email || '')}${b.observacao ? ' · ' + esc(b.observacao) : ''}${b.cep ? ' · CEP ' + esc(b.cep) : ''}${b.lote ? ' · carga ' + esc(b.lote) : ''}${b.imile_ok === true ? ' · lançado na iMile' : b.imile_ok === false ? ' · NÃO lançado na iMile' : ''}${b.imile_resposta ? ' (' + esc(b.imile_resposta) + ')' : ''}</small>${administrador ? `<button type="button" class="apagar-bip" data-id="${esc(b.id)}">Apagar bipagem</button>` : ''}</li>`).join('');
+    <small>${new Date(b.criado_em).toLocaleString('pt-BR')} · ${esc(responsavel(b.usuario_email))}${b.observacao ? ' · ' + esc(b.observacao) : ''}${b.cep ? ' · CEP ' + esc(b.cep) : ''}${b.lote ? ' · carga ' + esc(b.lote) : ''}${b.imile_ok === true ? ' · lançado na iMile' : b.imile_ok === false ? ' · NÃO lançado na iMile' : ''}${b.imile_resposta ? ' (' + esc(b.imile_resposta) + ')' : ''}</small>${administrador ? `<button type="button" class="apagar-bip" data-id="${esc(b.id)}">Apagar bipagem</button>` : ''}</li>`).join('');
 }
 
 let apagandoBipagem = false;
@@ -570,14 +577,14 @@ $('#btn-conferir').onclick = () => {
   const sim = codigos.filter((c) => bipados.has(c)), nao = codigos.filter((c) => !bipados.has(c));
   $('#conf-res').hidden = false;
   $('#conf-n1').textContent = sim.length; $('#conf-n2').textContent = nao.length;
-  $('#conf-t1').innerHTML = sim.map((c) => { const b = bipados.get(c); return `<tr><td><b>${esc(c)}</b></td><td>${new Date(b.criado_em).toLocaleString('pt-BR')}</td><td>${esc(b.usuario_email || '')}</td><td>${esc(b.imile_resposta || (b.imile_ok ? 'lançado' : ''))}</td></tr>`; }).join('') || '<tr><td colspan="4" class="rotulo">Nenhum.</td></tr>';
+  $('#conf-t1').innerHTML = sim.map((c) => { const b = bipados.get(c); return `<tr><td><b>${esc(c)}</b></td><td>${new Date(b.criado_em).toLocaleString('pt-BR')}</td><td>${esc(responsavel(b.usuario_email))}</td><td>${esc(b.imile_resposta || (b.imile_ok ? 'lançado' : ''))}</td></tr>`; }).join('') || '<tr><td colspan="4" class="rotulo">Nenhum.</td></tr>';
   $('#conf-t2').value = nao.join('\n');
 };
 $('#btn-rel-carga').onclick = () => {
   const lote = $('#conf-lote').value.trim();
   if (!lote) return alertaConf('Escolha a carga.');
   const linhas = [['codigo', 'etapa', 'bipado_em', 'usuario', 'entregador', 'cep', 'lancado_imile', 'retorno_imile']];
-  for (const b of bipagens.filter((x) => x.lote === lote)) linhas.push([b.codigo, ETAPA[b.tipo] || b.tipo, new Date(b.criado_em).toLocaleString('pt-BR'), b.usuario_email || '', b.tipo === 'expedicao' ? b.observacao || '' : '', b.cep || '', b.imile_ok === true ? 'sim' : b.imile_ok === false ? 'não' : '', b.imile_resposta || '']);
+  for (const b of bipagens.filter((x) => x.lote === lote)) linhas.push([b.codigo, ETAPA[b.tipo] || b.tipo, new Date(b.criado_em).toLocaleString('pt-BR'), responsavel(b.usuario_email), b.tipo === 'expedicao' ? b.observacao || '' : '', b.cep || '', b.imile_ok === true ? 'sim' : b.imile_ok === false ? 'não' : '', b.imile_resposta || '']);
   baixarCsv(linhas, `carga-${lote}.csv`);
 };
 function alertaConf(t) { $('#conf-res').hidden = false; $('#conf-t1').innerHTML = `<tr><td class="rotulo">${esc(t)}</td></tr>`; }
@@ -648,21 +655,21 @@ function linhasAuditoria() {
   return linhas.filter(({b,tipo:t,motivo,evidencia})=>{
     const d=new Date(b.criado_em), dia=d.toLocaleDateString('en-CA');
     const localDia=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-    return (!ini||localDia>=ini)&&(!fim||localDia<=fim)&&(!tipo||t===tipo)&&normTxt([b.codigo,b.usuario_email,b.observacao,b.lote,motivo,evidencia].join(' ')).includes(q);
+    return (!ini||localDia>=ini)&&(!fim||localDia<=fim)&&(!tipo||t===tipo)&&normTxt([b.codigo,responsavel(b.usuario_email),b.usuario_email,b.observacao,b.lote,motivo,evidencia].join(' ')).includes(q);
   }).sort((a,b)=>new Date(b.b.criado_em)-new Date(a.b.criado_em));
 }
 function desenharAuditoria() {
   if (!administrador || !$('#aud-tabela')) return;
   const linhas=linhasAuditoria();
   $('#aud-resumo').textContent=linhas.length+' ocorrência(s) · '+new Set(linhas.map(x=>x.b.codigo)).size+' encomenda(s) afetada(s)';
-  $('#aud-tabela').innerHTML=linhas.slice(0,500).map(({b,motivo,evidencia})=>'<tr><td>'+esc(b.codigo)+'</td><td>'+esc(motivo)+'</td><td>'+esc(ETAPA[b.tipo]||b.tipo)+'</td><td>'+esc(b.usuario_email||'Não informado')+'</td><td>'+esc(dataHora(b.criado_em))+'</td><td>'+esc(evidencia)+'</td></tr>').join('')||'<tr><td colspan="6">Nenhuma ocorrência nos filtros atuais.</td></tr>';
+  $('#aud-tabela').innerHTML=linhas.slice(0,500).map(({b,motivo,evidencia})=>'<tr><td>'+esc(b.codigo)+'</td><td>'+esc(motivo)+'</td><td>'+esc(ETAPA[b.tipo]||b.tipo)+'</td><td>'+esc(responsavel(b.usuario_email))+'</td><td>'+esc(dataHora(b.criado_em))+'</td><td>'+esc(evidencia)+'</td></tr>').join('')||'<tr><td colspan="6">Nenhuma ocorrência nos filtros atuais.</td></tr>';
   $('#aud-info').textContent='Histórico carregado: últimos '+DIAS+' dias. '+(linhas.length>500?'Exibindo 500; CSV inclui todos os resultados filtrados.':'');
 }
 for (const id of ['aud-inicio','aud-fim','aud-busca','aud-tipo']) $('#'+id).addEventListener('input',desenharAuditoria);
 $('#aud-csv').onclick=()=>{
   if (!administrador) return;
   const seguro=v=>/^[\s]*[=+@-]/.test(String(v??''))?"'"+v:String(v??'');
-  baixarCsv([['codigo','ocorrencia','etapa','responsavel','horario','evidencia'],...linhasAuditoria().map(({b,motivo,evidencia})=>[b.codigo,motivo,b.tipo,b.usuario_email,b.criado_em,evidencia].map(seguro))],'auditoria-hudson.csv');
+  baixarCsv([['codigo','ocorrencia','etapa','responsavel','horario','evidencia'],...linhasAuditoria().map(({b,motivo,evidencia})=>[b.codigo,motivo,b.tipo,responsavel(b.usuario_email),b.criado_em,evidencia].map(seguro))],'auditoria-hudson.csv');
 };
 async function carregarTrilha(){
  if(!administrador || !$('#aud-log')) return;
@@ -670,7 +677,7 @@ async function carregarTrilha(){
  const {data,error}=await sb.from('hudson_auditoria').select('*').order('ocorrido_em',{ascending:false}).order('id',{ascending:false}).limit(200);
  if(error){$('#aud-log-status').textContent='Trilha indisponível. Confira a migração de auditoria no Supabase.';return;}
  $('#aud-log-status').textContent='Últimos '+data.length+' registros (até 200). Acessos representam abertura de sessão no Hudson.';
- $('#aud-log').innerHTML=data.map(b=>'<tr><td>'+esc(dataHora(b.ocorrido_em))+'</td><td>'+esc(b.ator_email||'Sistema / não identificado')+'</td><td>'+esc(({INSERT:'Criação',UPDATE:'Alteração',DELETE:'Exclusão',LOGIN:'Acesso'})[b.acao]||b.acao)+'</td><td>'+esc(b.tabela+' '+(b.registro_id||''))+'</td><td><details><summary>Conferir</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(JSON.stringify({antes:b.antes,depois:b.depois},null,2))+'</pre></details></td></tr>').join('');
+ $('#aud-log').innerHTML=data.map(b=>'<tr><td>'+esc(dataHora(b.ocorrido_em))+'</td><td>'+esc(b.ator_email ? responsavel(b.ator_email) : 'Sistema / não identificado')+'</td><td>'+esc(({INSERT:'Criação',UPDATE:'Alteração',DELETE:'Exclusão',LOGIN:'Acesso'})[b.acao]||b.acao)+'</td><td>'+esc(b.tabela+' '+(b.registro_id||''))+'</td><td><details><summary>Conferir</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(JSON.stringify({antes:b.antes,depois:b.depois},null,2))+'</pre></details></td></tr>').join('');
 }
 $('#aud-log-atualizar').onclick=carregarTrilha;
 iniciar();
