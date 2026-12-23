@@ -18,7 +18,7 @@ async function inspect(p,base){
  if(!expected[base])return {state:'unknown',label:'Base não validada: '+station};
  return station===expected[base]?{state:'ok',label:'Conectado · '+station}:{state:'wrong',label:'Base incorreta · '+station};
 }
-module.exports=async function setup(bases,logins,openBase,openWeb,selectBase){
+module.exports=async function setup(bases,logins,openBase,openWeb,selectBase,toggleManual){
  const panel=await require('./native-panel.cjs')();
  const file=path.join(dir,'credentials.dpapi');
  let saved={};
@@ -39,7 +39,7 @@ module.exports=async function setup(bases,logins,openBase,openWeb,selectBase){
    await Promise.race([p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:20000}),p.getByText('Email Verification',{exact:true}).waitFor({timeout:20000})]);
    if(new URL(p.url()).origin==='https://ds-login.imile.com')return '2FA: Código enviado ao e-mail. Digite os seis números abaixo.';
    return (await inspect(p,base)).label;
-  }catch{return 'Login não confirmado. Confira a janela, CAPTCHA ou autenticação adicional.';}
+  }catch{return 'Login não confirmado. Use Abrir iMile manualmente se houver CAPTCHA ou autenticação adicional.';}
  }
  await panel.exposeBinding('selectBase',async ({page,frame},base)=>{
  if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(base))return 'Base inválida.';
@@ -49,7 +49,7 @@ module.exports=async function setup(bases,logins,openBase,openWeb,selectBase){
   if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!bases.includes(data.base))return 'Origem inválida.';
   const {base,account,password,remember}=data;
   if(!account&&!password&&saved[base])return connect(base,saved[base].account,saved[base].password);
-  if(!account&&!password){try{await openBase(base);return 'Faça login na janela da iMile.';}catch{return 'Não foi possível abrir a base.';}}
+  if(!account&&!password){try{await openBase(base);return 'Preencha usuário e senha ou use Abrir iMile manualmente.';}catch{return 'Não foi possível abrir a base.';}}
   if(typeof account!=='string'||typeof password!=='string'||!account||!password||account.length>256||password.length>512)return 'Preencha usuário e senha.';
   try{
    if(remember)saved[base]={account,password};else delete saved[base];
@@ -73,7 +73,7 @@ module.exports=async function setup(bases,logins,openBase,openWeb,selectBase){
     const depth=await heading.evaluate(el=>{for(let i=0;i<12&&el;i++,el=el.parentElement){const inputs=[...el.querySelectorAll('input[type="text"]')].filter(x=>x.getClientRects().length&&!x.disabled&&!x.readOnly);if(inputs.length===6)return i;if(inputs.length>6)break;}return -1;});
     if(depth>=0)otp=heading.locator('xpath='+ (depth?Array(depth).fill('..').join('/') : '.')).locator('input[type="text"]:visible:not(:disabled):not([readonly])');
    }
-   if(!otp||await otp.count()!==6){await p.bringToFront();return 'Não encontrei os seis quadradinhos dentro da verificação. Digite o código na iMile.';}
+   if(!otp||await otp.count()!==6){return 'Não encontrei os seis campos. Use Abrir iMile manualmente.';}
    for(let i=0;i<6;i++){
     if(new URL(p.url()).origin!=='https://ds-login.imile.com'||!await p.getByText('Email Verification',{exact:true}).isVisible())throw Error('Tela alterada');
     const field=otp.nth(i);
@@ -83,7 +83,11 @@ module.exports=async function setup(bases,logins,openBase,openWeb,selectBase){
    }
    await p.waitForURL(u=>u.origin==='https://ds.imile.com',{timeout:15000});
    return (await inspect(p,data.base)).label;
-  }catch{return 'Verificação não confirmada. Confira a janela da iMile antes de tentar novamente.';}
+  }catch{return 'Verificação não confirmada. Use Abrir iMile manualmente para conferir antes de tentar novamente.';}
+ });
+ await panel.exposeBinding('toggleManual',async ({page,frame},data)=>{
+  if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||!data||!bases.includes(data.base)||typeof data.visible!=='boolean')return 'Origem inválida.';
+  return toggleManual(data.base,data.visible);
  });
  await panel.exposeBinding('openHudson',async ({page,frame})=>{if(page===panel&&frame===panel.mainFrame()&&frame.url()==='about:blank')await openWeb();});
  await panel.exposeBinding('startup',async ({page,frame},enabled)=>{if(page!==panel||frame!==panel.mainFrame()||frame.url()!=='about:blank'||typeof enabled!=='boolean'||!process.versions.electron)return false;const {app}=require('electron');if(!app.isPackaged)return false;app.setLoginItemSettings({openAtLogin:enabled});return app.getLoginItemSettings().openAtLogin;});
