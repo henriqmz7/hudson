@@ -1,15 +1,17 @@
 {
   "name": "hudson-agent",
-  "version": "4.3.2",
+  "version": "4.3.3",
   "private": true,
   "scripts": {
     "start": "node index.cjs",
     "desktop": "electron .",
     "prepare:browser": "node prepare-browser.cjs",
-    "dist": "npm run prepare:browser && electron-builder --win nsis --x64"
+    "dist": "npm run prepare:browser && electron-builder --win nsis --x64 --publish never",
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
-    "playwright": "^1.51.1"
+    "playwright": "^1.51.1",
+    "electron-updater": "6.8.12"
   },
   "main": "desktop.cjs",
   "devDependencies": {
@@ -49,6 +51,15 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "henriqmz7",
+        "repo": "hudson",
+        "private": false,
+        "releaseType": "release"
+      }
+    ]
   }
 }
